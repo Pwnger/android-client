@@ -1,0 +1,323 @@
+package com.pwnall.pwnger.ui
+
+import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
+import com.pwnall.pwnger.R
+
+private const val SHORTEST = 8
+
+/** What is wrong with a new password. */
+fun problem(password: String, again: String) = when {
+    password.codePointCount(0, password.length) < SHORTEST -> R.string.password_short
+    password != again -> R.string.password_differs
+    else -> null
+}
+
+private enum class Way(val title: Int, val about: Int, val go: Int, val other: Int) {
+    Unlock(R.string.enter_password, R.string.unlock_about, R.string.unlock, R.string.forgot),
+    Create(R.string.password_new, R.string.password_about, R.string.create, R.string.have_words),
+    Restore(R.string.restoring, R.string.restore_about, R.string.restore, R.string.create_identity),
+}
+
+/** Sign-in: a password, a new identity, or an old one by the 24 words. */
+@Composable
+fun StartPage() {
+    Private()
+    val core = core
+    val scope = rememberCoroutineScope()
+    // Android may stop the app while the backup is being chosen elsewhere.
+    var way by rememberSaveable { mutableStateOf(if (core.exists) Way.Unlock else Way.Create) }
+    var was by rememberSaveable { mutableLongStateOf(core.stamp) }
+    // Stopped after this page was saved, the app may have had time to create or restore the identity: another one would
+    // replace it.
+    val busy = core.entering
+    // It may be shut again while this page is still fading away, and then it must not offer to make another one.
+    val inside = core.session.collectAsStateWithLifecycle().value != null
+    LaunchedEffect(busy, inside) { if (!busy && !inside && core.exists && core.stamp != was) way = Way.Unlock }
+    val password = secret()
+    val again = secret()
+    var words by remember { mutableStateOf("") }
+    var trouble by remember { mutableStateOf("") }
+    var asked by remember { mutableStateOf(false) }
+    var paper by remember { mutableStateOf<Paper?>(null) }
+    var copy by rememberSaveable { mutableStateOf<Uri?>(null) }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) copy = it }
+    val locked = stringResource(R.string.locked_again)
+    val welcome = stringResource(R.string.restored)
+    val shake = remember { Animatable(0f) }
+    val problems = mapOf(
+        R.string.password_short to stringResource(R.string.password_short),
+        R.string.password_differs to stringResource(R.string.password_differs),
+    )
+
+    /** What was typed for one way is not carried over into another, nor kept once it has done its work. */
+    fun wipe() {
+        password.clearText()
+        again.clearText()
+        words = ""
+        copy = null
+        trouble = ""
+    }
+
+    fun opened() {
+        // The finger was second: the typed password is still opening.
+        if (core.entering) return
+        wipe()
+        if (core.session.value != null) return
+        trouble = locked
+        way = Way.Unlock
+    }
+
+    fun submit() {
+        if (core.entering) return
+        trouble = if (way == Way.Unlock) "" else problem(password.string, again.string)?.let(problems::getValue).orEmpty()
+        scope.launch {
+            if (trouble.isEmpty()) {
+                val done = when (way) {
+                    Way.Unlock -> core.unlock(password.string)
+                    Way.Create -> core.create(password.string, null)
+                    Way.Restore -> core.create(password.string, words, copy).onSuccess { if (copy != null) core.say(welcome) }
+                }
+                trouble = done.exceptionOrNull()?.message.orEmpty()
+                if (done.isSuccess) opened()
+            }
+            // A wrong password is visible without reading: the field shakes its head.
+            if (trouble.isNotEmpty()) shake.animateTo(0f, spring(0.2f, Spring.StiffnessMedium), initialVelocity = 900f)
+        }
+    }
+
+    // Whoever is restoring another identity must not land in this one.
+    val byFinger = byFinger(core::say, way == Way.Unlock) { bytes ->
+        val password = String(bytes)
+        scope.launch { core.unlock(password).onSuccess { opened() }.onFailure { e -> trouble = e.message.orEmpty() } }
+    }
+
+    val form = @Composable { Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+        Arrangement.spacedBy(20.dp, Alignment.CenterVertically),
+        Alignment.CenterHorizontally,
+    ) {
+        Emblem(if (busy) Mood.Seeking else Mood.Resting, Modifier.size(168.dp).fliesThroughGate())
+        AnimatedContent(way, transitionSpec = {
+            (slideInVertically { it / 3 } + fadeIn()) togetherWith (slideOutVertically { -it / 3 } + fadeOut()) using SizeTransform(false)
+        }, label = "way") {
+            Column(Modifier.widthIn(max = 420.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
+                Text(stringResource(it.title), Modifier.semantics { heading() }, textAlign = TextAlign.Center, style = MaterialTheme.typography.displaySmall)
+                Text(stringResource(it.about), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyLarge)
+            }
+        }
+        Column(Modifier.widthIn(max = 420.dp).offset { IntOffset(shake.value.dp.roundToPx(), 0) }, Arrangement.spacedBy(12.dp)) {
+            Appear(way == Way.Restore) {
+                // The "password" type, so that the keyboard does not remember the words.
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Field(words, stringResource(R.string.words_field), lines = 3, capital = KeyboardCapitalization.None, type = KeyboardType.Password) { words = it }
+                    val chosen = copy != null
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Second(stringResource(if (chosen) R.string.copy_chosen else R.string.choose_copy), Modifier.weight(1f), if (chosen) R.drawable.ic_check else R.drawable.ic_download, !busy) {
+                            pick.launch(arrayOf("*/*"))
+                        }
+                        if (chosen) Tap(R.drawable.ic_close, stringResource(R.string.remove), enabled = !busy) { copy = null }
+                    }
+                }
+            }
+            val last = way == Way.Unlock
+            // Shown for one way, it is not shown for another.
+            key(way) { Secret(password, stringResource(R.string.password), done = ::submit.takeIf { last }) }
+            Appear(!last) {
+                Secret(again, stringResource(R.string.password_again), done = ::submit)
+            }
+            Appear(trouble.isNotEmpty()) {
+                Note(trouble, Modifier.semantics { liveRegion = LiveRegionMode.Assertive }, MaterialTheme.colorScheme.error)
+            }
+            Main(stringResource(way.go), Modifier.fillMaxWidth().padding(top = 8.dp), busy = busy, onClick = ::submit)
+            Appear(last && core.finger.on) { Second(stringResource(R.string.finger_go), Modifier.fillMaxWidth(), R.drawable.ic_fingerprint, !busy, byFinger) }
+            Appear(way == Way.Restore) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Note(stringResource(R.string.agree_restoring))
+                    Papers { paper = it }
+                }
+            }
+            // From the last page of the first start the way back is above.
+            if (way != Way.Create) Quiet(stringResource(way.other), Modifier.align(Alignment.CenterHorizontally)) {
+                if (busy) return@Quiet
+                if (last) asked = true else {
+                    wipe()
+                    core.me.step = 0
+                    way = Way.Create
+                }
+            }
+        }
+    } }
+    val first = way == Way.Create
+    fun leave() {
+        trouble = ""
+        if (first && core.me.step > 0) {
+            // All the way back: nobody would look for a password there.
+            if (--core.me.step == 0) wipe()
+        } else {
+            wipe()
+            if (core.exists) core.stay() else core.me.step = 0
+            // Whoever wanted to start over may still remember the password.
+            way = if (core.exists) Way.Unlock else Way.Create
+        }
+    }
+    val back = ::leave.takeIf { !busy && if (first) core.me.step > 0 || core.exists else way == Way.Restore }
+    BackHandler(back != null, ::leave)
+    Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
+        // The last quarter is the password and then the words.
+        if (first) Steps(if (core.me.step < PASSWORD_STEP) core.me.step + 1f else 3.5f, back)
+        AnimatedContent(if (first) core.me.step else PASSWORD_STEP, Modifier.weight(1f), transitionSpec = {
+            val side = if (targetState > initialState) 1 else -1
+            (slideInHorizontally(spring(0.8f, 260f)) { side * it / 2 } + fadeIn()) togetherWith (slideOutHorizontally(spring(1f, 260f)) { -side * it / 3 } + fadeOut())
+        }, label = "step") { step ->
+            if (step < PASSWORD_STEP) Welcome(core.me, step) {
+                wipe()
+                way = Way.Restore
+            } else form()
+        }
+    }
+    paper?.let { Reading(it) { paper = null } }
+    if (asked) {
+        Sure(stringResource(R.string.start_over_title), stringResource(R.string.start_over_about), stringResource(R.string.start_over), { asked = false }) {
+            wipe()
+            // The logout may have been still writing when this page appeared.
+            was = core.stamp
+            way = Way.Restore
+        }
+    }
+}
+
+/**
+ * Gives the password after a fingerprint: by itself when the screen appears and then on tap, while it is needed here
+ * ([needed]).
+ */
+@Composable
+private fun byFinger(say: (String) -> Unit, needed: Boolean = true, then: (ByteArray) -> Unit): () -> Unit {
+    val core = core
+    val screen = LocalActivity.current
+    val scope = rememberCoroutineScope()
+    val work = remember { Work(scope) }
+    val lost = stringResource(R.string.finger_lost)
+    val may by rememberUpdatedState(needed)
+    fun ask() = work.run {
+        // The button is still there for a moment after another way has been chosen, and so is the window of the system.
+        if (!may) return@run
+        val password = core.finger.password(screen ?: return@run)
+        if (password != null) {
+            if (may) then(password)
+            password.fill(0)
+        } else if (!core.finger.on) say(lost)
+    }
+    // Once per showing: if the fingerprint dialog pauses the app, a refusal must not call it again.
+    var due by remember { mutableStateOf(true) }
+    LifecycleStartEffect(Unit) {
+        due = true
+        onStopOrDispose {}
+    }
+    LifecycleResumeEffect(Unit) {
+        if (due && may && core.finger.on && !core.byHand && !core.entering) ask()
+        due = false
+        onPauseOrDispose {}
+    }
+    return ::ask
+}
+
+/** Covers the messages until opened with a fingerprint or the password. The database under it is open, and messages come. */
+@Composable
+fun Curtain() {
+    Private()
+    val core = core
+    val screen = LocalActivity.current
+    val password = secret()
+    val work = rememberWork()
+    var typing by remember { mutableStateOf(false) }
+    var trouble by remember { mutableStateOf("") }
+    val open = byFinger({ trouble = it }) { core.uncover() }
+    fun enter() = work.run { trouble = core.uncover(password.string).orEmpty() }
+    Dialog({ screen?.moveTaskToBack(true) }, DialogProperties(dismissOnClickOutside = false, usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Surface(Modifier.fillMaxSize()) {
+            Column(
+                Modifier.systemBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(24.dp),
+                Arrangement.spacedBy(20.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
+            ) {
+                Emblem(Mood.Resting, Modifier.size(168.dp))
+                Column(Modifier.widthIn(max = 420.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
+                    if (core.finger.on) Main(stringResource(R.string.finger_go), Modifier.fillMaxWidth(), onClick = open)
+                    if (core.finger.on && !typing) Quiet(stringResource(R.string.by_password)) { typing = true } else {
+                        Secret(password, stringResource(R.string.password), done = ::enter)
+                        Appear(trouble.isNotEmpty()) { Note(trouble, Modifier.semantics { liveRegion = LiveRegionMode.Assertive }, MaterialTheme.colorScheme.error) }
+                        Main(stringResource(R.string.unlock), Modifier.fillMaxWidth(), password.text.isNotEmpty(), work.busy, ::enter)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun Appear(shown: Boolean, content: @Composable () -> Unit) =
+    AnimatedVisibility(shown, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) { content() }

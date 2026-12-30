@@ -1,0 +1,110 @@
+# A tag `v*` puts three APKs and an App Bundle into the release. By hand (Actions → Release → Run workflow) it does the
+# same without a release.
+#
+# They are signed with the key from four secrets of the repository:
+#   ANDROID_KEYSTORE_BASE64    the key store: base64 -w0 pwnger.jks
+#   ANDROID_KEYSTORE_PASSWORD  its password
+#   ANDROID_KEY_ALIAS          the name of the key in it
+#   ANDROID_KEY_PASSWORD       the password of the key
+# Without the secrets the files are not signed, their names say so, and there is no release.
+name: Release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+      - run: test "$GITHUB_REF_TYPE" != tag || grep -q "versionName = \"${GITHUB_REF_NAME#v}\"" app/build.gradle.kts
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.2' 'build-tools;37.0.0' 'ndk;30.0.16248370' > /dev/null
+      - run: cd core && cargo install --locked "$(grep -o 'cargo-ndk@[0-9.]*' ../.fdroid.yml)"
+      - run: ANDROID_NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370 tools/lyrebird.sh
+      # keepBridges: the package of F-Droid must repeat this one.
+      - run: ./gradlew :app:assembleRelease :app:bundleRelease -PkeepBridges
+      - name: One APK for each kind of phone and one for all
+        run: |
+          mkdir out
+          version=$(sed -n 's/.*versionName = "\(.*\)"/\1/p' app/build.gradle.kts)
+          cp app/build/outputs/bundle/release/app-release.aab "out/pwnger-$version.aab"
+          cp app/build/outputs/apk/release/app-release-unsigned.apk "out/pwnger-$version-universal.apk"
+          only() { # <kind of phone> <the others>...
+            cp "out/pwnger-$version-universal.apk" "out/pwnger-$version-$1.apk"
+            zip -q -d "out/pwnger-$version-$1.apk" "lib/$2/*" "lib/$3/*"
+          }
+          only arm64-v8a armeabi-v7a x86_64
+          only armeabi-v7a arm64-v8a x86_64
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned
+          path: out
+          if-no-files-found: error
+
+  sign:
+    needs: build
+    runs-on: ubuntu-24.04
+    # The only job that sees the key and may write here, and it runs nothing of ours or of the libraries.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unsigned
+          path: out
+      - name: Sign
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          key=$RUNNER_TEMP/key.jks
+          [ -z "$ANDROID_KEYSTORE_BASE64" ] || base64 -d <<< "$ANDROID_KEYSTORE_BASE64" > "$key"
+          cd out
+          for file in *.apk; do
+            "$tools/zipalign" -P 16 4 "$file" aligned
+            mv aligned "$file"
+            [ -z "$ANDROID_KEYSTORE_BASE64" ] || "$tools/apksigner" sign --ks "$key" --ks-key-alias "$ANDROID_KEY_ALIAS" \
+              --ks-pass env:ANDROID_KEYSTORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD "$file"
+          done
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            jarsigner -keystore "$key" -storepass:env ANDROID_KEYSTORE_PASSWORD -keypass:env ANDROID_KEY_PASSWORD \
+              ./*.aab "$ANDROID_KEY_ALIAS" > /dev/null
+            rm -f "$key" ./*.idsig
+            for file in *.apk; do "$tools/apksigner" verify "$file"; done
+          elif [ "$GITHUB_EVENT_NAME" = push ]; then
+            echo "::error::No key in the secrets: a release cannot go out unsigned"
+            exit 1
+          else
+            echo "::warning::No key in the secrets: the files are not signed, and a phone will not install them"
+            for file in *; do mv "$file" "${file%.*}-unsigned.${file##*.}"; done
+          fi
+          sha256sum -- * > "$RUNNER_TEMP/sums" && mv "$RUNNER_TEMP/sums" SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pwnger
+          path: out
+      # Started by hand, even on a tag, it only builds.
+      - if: github.event_name == 'push' && github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" > /dev/null ||
+            gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease --title "${GITHUB_REF_NAME#v}" --generate-notes
+          gh release upload "$GITHUB_REF_NAME" out/* --clobber

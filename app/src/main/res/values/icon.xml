@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="icon_ground">#07302B</color>
+    <color name="look_notes">#F2A33A</color>
+    <color name="look_calculator">#4A5568</color>
+    <color name="look_weather">#3F8FE0</color>
+</resources>

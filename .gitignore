@@ -1,0 +1,10 @@
+/target/
+/build/
+/app/build/
+/.gradle/
+/.kotlin/
+local.properties
+__pycache__/
+app/shots/
+/app/src/main/jniLibs/
+/target-cov/

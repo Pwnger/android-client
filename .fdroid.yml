@@ -1,0 +1,36 @@
+# The recipe for F-Droid: docs/fdroid.md
+Categories:
+  - Messaging
+License: AGPL-3.0-only
+SourceCode: https://github.com/Pwnger/android-client
+IssueTracker: https://github.com/Pwnger/android-client/issues
+Changelog: https://github.com/Pwnger/android-client/releases
+
+RepoType: git
+Repo: https://github.com/Pwnger/android-client.git
+
+Builds:
+  - versionName: 0.1.2
+    versionCode: 3
+    commit: v0.1.2
+    timeout: 20000
+    subdir: app
+    submodules: true
+    sudo:
+      - apt-get update
+      - apt-get install -y cmake g++ golang-go make python3 rustup
+    gradle:
+      - yes
+    gradleprops:
+      - keepBridges
+    build:
+      - cd ../core
+      - cargo install --locked cargo-ndk@4.1.2 # newest: https://github.com/bbqsrc/cargo-ndk
+      - cd ../app
+      - ANDROID_NDK_HOME=$$NDK$$ ../tools/lyrebird.sh
+    ndk: 30.0.16248370
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags ^v[\d.]+$
+CurrentVersion: 0.1.2
+CurrentVersionCode: 3

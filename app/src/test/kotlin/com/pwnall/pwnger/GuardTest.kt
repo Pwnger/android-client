@@ -1,0 +1,326 @@
+package com.pwnall.pwnger
+
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.hardware.biometrics.BiometricPrompt
+import android.app.NotificationManager
+import androidx.compose.ui.test.onNodeWithText
+import androidx.lifecycle.Lifecycle
+import java.io.File
+import java.time.Duration
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowBiometricPrompt
+import org.robolectric.shadows.ShadowSystemClock
+
+/** Sign-in by fingerprint, another app's icon and the memory check. */
+class GuardTest : Stage() {
+    @Before
+    fun vault() = Vault.install()
+
+    private fun finger(yes: Boolean = true) {
+        until("fingerprint question") { ShadowBiometricPrompt.getCurrentPrompt() }
+        screen.runOnUiThread {
+            if (yes) ShadowBiometricPrompt.authenticateCurrentSessionSuccessfully()
+            else ShadowBiometricPrompt.authenticateCurrentSessionWithError(BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED, "нет")
+        }
+        screen.waitForIdle()
+    }
+
+    private fun away(time: Duration = Duration.ZERO) {
+        screen.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        ShadowSystemClock.advanceBy(time)
+        screen.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+    }
+
+    private fun enable(password: String = PASSWORD) {
+        tap("Открывать отпечатком")
+        see("Пароль нужен один раз")
+        type("Пароль", password)
+        tap("Сохранить")
+    }
+
+    @Test
+    fun `fingerprint login`() {
+        enter()
+        settings()
+        Vault.empty = true
+        enable()
+        see("Добавьте отпечаток в настройках телефона")
+        gone("Добавьте отпечаток в настройках телефона")
+        assertFalse(core.finger.on)
+        Vault.empty = false
+        enable("не тот пароль")
+        see("ароль")
+        assertNull(ShadowBiometricPrompt.getCurrentPrompt())
+        type("Пароль", PASSWORD)
+        shot("finger-on")
+        tap("Сохранить")
+        finger(false)
+        see("Отпечаток не подтверждён")
+        gone("Отпечаток не подтверждён")
+        assertFalse(core.finger.on)
+        enable()
+        finger()
+        until("fingerprint on") { core.finger.on.takeIf { it } }
+
+        // The write broke off halfway: the password remains, not a crash.
+        val file = File(app.noBackupFilesDir, "finger")
+        val whole = file.readBytes()
+        val key = Vault.keys.getValue("finger")
+        file.writeBytes(whole.copyOf(5))
+        tap("Выйти")
+        tap("Открыть отпечатком")
+        see("Отпечатки на телефоне изменились")
+        assertFalse(core.finger.on)
+        gone("Отпечатки на телефоне изменились")
+        Vault.keys["finger"] = key
+        type("Пароль", PASSWORD)
+        tap("Открыть")
+        see("Пока никого")
+        settings()
+        enable()
+        finger()
+        until("fingerprint on again") { core.finger.on.takeIf { it } }
+
+        // Closed by hand: the fingerprint is not asked until requested.
+        tap("Выйти")
+        see("С возвращением")
+        assertNull(ShadowBiometricPrompt.getCurrentPrompt())
+        shot("finger-enter")
+        tap("Открыть отпечатком")
+        finger(false)
+        assertNull(core.session.value)
+        tap("Открыть отпечатком")
+        finger()
+        see("Пока никого")
+
+        // Closed without us: it is asked at once on return.
+        screen.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        core.lock()
+        screen.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        finger()
+        see("Пока никого")
+
+        // A new password goes under the fingerprint at once.
+        settings()
+        tap("Сменить пароль")
+        type("Старый пароль", PASSWORD)
+        type("Новый пароль", "новый пароль 2")
+        type("Новый пароль ещё раз", "новый пароль 2")
+        tap("Сменить")
+        finger()
+        see("Пароль изменён")
+        tap("Выйти")
+        tap("Открыть отпечатком")
+        finger()
+        see("Пока никого")
+
+        // Another finger was added to the phone: the key is gone.
+        Vault.keys.clear()
+        core.lock()
+        away()
+        see("Отпечатки на телефоне изменились")
+        assertFalse(core.finger.on)
+        type("Пароль", "новый пароль 2")
+        tap("Открыть")
+        see("Пока никого")
+    }
+
+    @Test
+    fun `the question at entry hides the chats but letters arrive`() {
+        enter()
+        val (friend, me) = meet("Борис")
+        settings()
+        assertEquals(Settings.NEVER, core.settings.askAfter)
+        enable()
+        finger()
+        // A fingerprint is turned on for the sake of the question at the entrance: it appears by itself.
+        until("asking at once") { core.settings.askAfter.takeIf { it == 0 } }
+        shot("protection")
+        core.visit()
+        val session = core.session.value
+        away()
+        see("Ввести пароль")
+        shot("curtain")
+        finger(false)
+        val notes = shadowOf(app.getSystemService(NotificationManager::class.java))
+        friend.sendText(me, null, "Ты где?")
+        until("letter behind the curtain") { core.talks.value!!.single().takeIf { it.unread == 1 } }
+        until("notification") { notes.allNotifications.find { it.extras.getString("android.title") == "Новое сообщение" } }
+        assertFalse(core.visible.value)
+        screen.onNodeWithText("Борис").assertDoesNotExist()
+        tap("Открыть отпечатком")
+        finger()
+        gone("Ввести пароль")
+        assertTrue(core.visible.value)
+
+        // The password opens the same, and the connection does not break.
+        away()
+        finger(false)
+        tap("Ввести пароль")
+        type("Пароль", "не тот пароль")
+        tap("Открыть")
+        see("Неверный пароль")
+        assertTrue(core.hidden)
+        type("Пароль", PASSWORD)
+        shot("curtain-password")
+        tap("Открыть")
+        until("opened") { core.visible.value.takeIf { it } }
+        assertSame(session, core.session.value)
+        see("Борис")
+
+        // With a delay: back earlier, nothing is asked.
+        core.settings.askAfter = 5
+        away()
+        assertFalse(core.hidden)
+        away(Duration.ofMinutes(6))
+        assertTrue(core.hidden)
+        // Leaving once more must not lift the curtain.
+        away()
+        assertTrue(core.hidden)
+        finger()
+        until("opened") { core.visible.value.takeIf { it } }
+
+        // Going to pick a photo is not leaving if one is back within a minute.
+        core.settings.askAfter = 0
+        tap("Борис")
+        choose("Фото")
+        away(Duration.ofSeconds(30))
+        assertFalse(core.hidden)
+        // The question was turned down without leaving our window: whoever leaves now, leaves.
+        choose("Фото")
+        answer(null as Intent?)
+        away(Duration.ofSeconds(1))
+        assertTrue(core.hidden)
+        finger()
+        until("opened") { core.visible.value.takeIf { it } }
+        choose("Фото")
+        away(Duration.ofMinutes(2))
+        assertTrue(core.hidden)
+        assertSame(session, core.session.value)
+    }
+
+    @Test
+    fun `foreign name and icon`() {
+        enter()
+        settings()
+        tap("Имя и значок в меню")
+        shot("looks")
+        fun doors() = app.packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(app.packageName), 0)
+            .map { it.activityInfo.name.substringAfterLast('.') }
+        assertEquals(listOf("Own"), doors())
+        for (look in listOf(Look.Notes, Look.Weather, Look.Calculator)) {
+            if (look == Look.Notes) tap(app.getString(look.title)) else screen.runOnUiThread { screen.activity.wear(look) }
+            assertEquals(look, app.look)
+            assertEquals(listOf(look.name), doors())
+            // Android will close the previous window: the app opens a new one itself, and a second tap does not disturb it.
+            assertEquals(look.door(app), shadowOf(app).nextStartedActivity.component)
+            tap(app.getString(R.string.look_calculator))
+            assertNull(shadowOf(app).nextStartedActivity)
+        }
+        val (friend, me) = meet("Борис")
+        val notes = shadowOf(app.getSystemService(NotificationManager::class.java))
+        screen.activityRule.scenario.recreate()
+        screen.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        friend.sendText(me, null, "Ты где?")
+        until("notification without a word about letters") { notes.allNotifications.find { it.extras.getString("android.title") == "Есть новое" } }
+        screen.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        screen.runOnUiThread { screen.activity.wear(Look.Own) }
+        assertEquals(listOf("Own"), doors())
+        assertEquals(PackageManager.COMPONENT_ENABLED_STATE_ENABLED, app.packageManager.getComponentEnabledSetting(Look.Own.door(app)))
+    }
+
+    @Test
+    fun `duress password`() {
+        enter()
+        meet("Борис")
+        back()
+        settings()
+        enable()
+        finger()
+        until("fingerprint on") { core.finger.on.takeIf { it } }
+        fun set(real: String, new: String, again: String = new) {
+            type("Настоящий пароль", real)
+            type("Пароль под принуждением", new)
+            type("Пароль под принуждением ещё раз", again)
+            tap("Сохранить")
+        }
+        tap("Пароль под принуждением")
+        shot("duress")
+        set(PASSWORD, "другой пароль", "не тот")
+        see("Пароли не совпадают")
+        // For its few seconds the hint covers the button.
+        gone("Пароли не совпадают")
+        set(PASSWORD, PASSWORD)
+        see("должны различаться")
+        gone("должны различаться")
+        set(PASSWORD, "другой пароль")
+        see("Пароль под принуждением задан")
+        assertFalse(core.finger.on)
+        see("Включён: вместо входа всё стирает")
+        // The fingerprint can be turned back on, but with a warning.
+        tap("Открывать отпечатком")
+        see("Приложить палец заставить проще")
+        type("Пароль", PASSWORD)
+        tap("Сохранить")
+        finger()
+        until("fingerprint on") { core.finger.on.takeIf { it } }
+
+        tap("Выйти")
+        type("Пароль", "другой пароль")
+        tap("Открыть")
+        // The words of the new identity are not shown: it looks like an ordinary login.
+        see("Пока никого")
+        assertFalse(core.finger.on)
+        assertFalse(core.session.value!!.hasDuress())
+
+        // The same password instead of the real one with the messages open: the database is closed and erased.
+        meet("Вера")
+        back()
+        settings()
+        tap("Пароль под принуждением")
+        set("другой пароль", "третий пароль")
+        see("Пароль под принуждением задан")
+        tap("24 слова")
+        type("Пароль", "третий пароль")
+        tap("Показать")
+        // At once, as with the others: a question about the password would tell that something has happened.
+        see("Пока никого")
+        core.session.value!!.checkPassword("третий пароль")
+
+        settings()
+        tap("Пароль под принуждением")
+        set("третий пароль", "четвёртый пароль")
+        see("Пароль под принуждением задан")
+        gone("Пароль под принуждением задан")
+        tap("Пароль под принуждением")
+        tap("Убрать пароль под принуждением")
+        see("Сначала введите настоящий пароль")
+        gone("Сначала введите настоящий пароль")
+        type("Настоящий пароль", "третий пароль")
+        tap("Убрать пароль под принуждением")
+        until("password removed") { core.session.value!!.hasDuress().takeIf { !it } }
+
+        // The same at the question on coming back: an empty list of chats opens at once.
+        settings()
+        tap("Пароль под принуждением")
+        set("третий пароль", "пятый пароль")
+        see("Пароль под принуждением задан")
+        core.visit()
+        meet("Глеб")
+        core.settings.askAfter = 0
+        away()
+        type("Пароль", "пятый пароль")
+        tap("Открыть")
+        see("Пока никого")
+        assertFalse(core.hidden)
+        assertTrue(core.talks.value!!.isEmpty())
+    }
+}

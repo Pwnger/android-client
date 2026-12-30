@@ -1,0 +1,8 @@
+* Stories for 24 hours and lists of who sees them
+* A profile photo and a line about yourself
+* Video circles, also from both cameras, with trimming before sending
+* Files up to 256 MB and videos with a choice of quality; a broken transfer goes on
+* View once for photos, videos, voice and places
+* A photo editor, your location, links and bold text
+* Search, pinned and hidden chats, replies by a swipe
+* Encrypted backup and a duress password

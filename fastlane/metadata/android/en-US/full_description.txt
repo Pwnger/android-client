@@ -1,0 +1,35 @@
+<b>There has been no external audit yet.</b> This is an experimental prototype: do not trust it with anyone's safety.
+
+Your phone talks to the phone of the other person directly through the Tor network. There is no phone number, no e-mail and no company server that could learn who writes to whom.
+
+<b>What it does</b>
+
+* Text, voice messages, photos, videos, video circles, files up to 256 MB and your location
+* Photos, videos, voice and places for a single viewing
+* Disappearing messages, replies, reactions, search across all chats, links, bold, italic, underlined and struck-through text
+* Stories for 24 hours: you decide who sees them, and you see who watched
+* A profile photo and a line about yourself
+* Groups and read-only channels
+* A photo editor, trimming of recordings, drafts that survive a closed app
+* An encrypted backup that only your 24 words can open
+
+<b>How it protects</b>
+
+* Hybrid encryption: classical and post-quantum together, new keys as the conversation goes on
+* The identity is 24 words created on the phone
+* The database on the phone is encrypted with your password
+* Tor keeps its working files in memory only
+* A fingerprint or a password on opening, hidden chats, a duress password that opens an empty app in place of yours, another name and icon in the phone menu
+
+<b>When Tor is blocked or there is no internet</b>
+
+* Your own bridges, also from a QR code: obfs4, webtunnel, snowflake
+* Exchange with people nearby over Wi-Fi and Bluetooth, or as a file
+* Someone nearby who has internet may allow carrying your messages further
+
+<b>Good to know</b>
+
+* The phone is its own server: a permanent notification keeps the connection, and Android will ask to let the app work in the background
+* No calls
+* View once does not stop anyone from filming the screen with another phone
+* No analytics, no automatic reports, no Google services
