@@ -23,6 +23,9 @@ Builds:
       - yes
     gradleprops:
       - keepBridges
+    scanignore:
+      # Drawings of stickers, not a program: core/tools/stickers.mjs packs them from the sources in core/crates/stickers/art
+      - core/crates/stickers/src/frames.bin
     build:
       - cd ../core
       - cargo install --locked cargo-ndk@4.1.2 # newest: https://github.com/bbqsrc/cargo-ndk

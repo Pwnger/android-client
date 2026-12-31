@@ -229,7 +229,8 @@ fun ChecklistPage(page: Page.Checklist) {
         delay(300)
         if (!sent) keep()
     }
-    DisposableEffect(Unit) { onDispose { if (ready && !sent) keep() } }
+    var left by remember { mutableStateOf(false) }
+    DisposableEffect(Unit) { onDispose { left = true; if (ready && !sent) keep() } }
     // There is always an empty line at the end, until there is no more room.
     LaunchedEffect(ready, lines.lastOrNull()?.second?.isBlank(), lines.size) {
         if (ready && lines.lastOrNull()?.second?.isBlank() != true && lines.size < most) lines += next++ to ""
@@ -263,7 +264,8 @@ fun ChecklistPage(page: Page.Checklist) {
                     return@run
                 }
                 core.studio.answered(page.chat, page.to)
-                if (core.pages.last() == page) core.back()
+                // The same page may have been opened anew meanwhile.
+                if (!left && core.pages.last() == page) core.back()
             }
         }
     }
