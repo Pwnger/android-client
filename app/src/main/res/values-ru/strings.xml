@@ -45,7 +45,7 @@
     <string name="copied">Скопировано</string>
     <string name="copy">Скопировать</string>
     <string name="countries">Страны, которых избегать</string>
-    <string name="countries_about">Ваш адрес в интернете видит только первый узел Tor или мост. В этих странах его не будет, если это не мост, который вы добавили сами.</string>
+    <string name="countries_about">Ваш адрес в интернете видит первый узел Tor или мост. Приложение ищет его за пределами этих стран, но списки адресов иногда ошибаются. Мост, который вы добавили сами, используется, где бы он ни был.</string>
     <string name="create">Создать</string>
     <string name="create_about">Ни телефона, ни почты. Ключи создаются здесь и остаются здесь</string>
     <string name="create_identity">Создать новую личность</string>
@@ -313,6 +313,7 @@
         <item quantity="many">%d глаз</item>
         <item quantity="other">%d глаза</item>
     </plurals>
+    <string name="share_failed">Не удалось прочитать то, чем поделились</string>
     <string name="file_failed">Файл не прочитался или не записался</string>
     <string name="chats">Чаты</string>
     <string name="search">Поиск</string>

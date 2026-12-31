@@ -899,7 +899,7 @@ class Core(private val app: Application) {
         shared = what
         if (what != null) return
         pages.removeAll { it is Page.Share }
-        say(app.getString(R.string.file_failed))
+        say(app.getString(R.string.share_failed))
     }
 
     fun back() {

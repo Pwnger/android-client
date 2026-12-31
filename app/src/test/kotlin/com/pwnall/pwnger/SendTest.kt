@@ -371,6 +371,7 @@ class SendTest : Stage() {
         see("Кому отправить")
         share(Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, Uri.fromFile(File(app.noBackupFilesDir, "messages"))))
         gone("Кому отправить")
+        see("Не удалось прочитать то, чем поделились")
         assertNull(core.shared)
         // Before Android 13 a single thing of an unknown kind spoils the reading of everything.
         share(Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, "прежнее"))
