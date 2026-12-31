@@ -251,7 +251,8 @@ fun ChecklistPage(page: Page.Checklist) {
             stringResource(R.string.count_of, now.points.size, most), Modifier.fillMaxWidth(), MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.End, style = MaterialTheme.typography.labelMedium,
         )
-        val work = rememberWork()
+        // It goes on when the page is left.
+        val work = remember { Work(core.scope) }
         Main(stringResource(R.string.send), Modifier.fillMaxWidth(), now.points.isNotEmpty(), work.busy) {
             work.run {
                 if (core.pages.last() != page) return@run
@@ -262,7 +263,7 @@ fun ChecklistPage(page: Page.Checklist) {
                     return@run
                 }
                 core.studio.answered(page.chat, page.to)
-                core.back()
+                if (core.pages.last() == page) core.back()
             }
         }
     }
