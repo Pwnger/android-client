@@ -426,6 +426,25 @@ class GuardTest : Stage() {
         type("Пароль", "пятый пароль")
         tap("Открыть")
         see("Пока никого")
+
+        // "Log out" in the notification counts even while the new database opens.
+        settings()
+        tap("Пароль под принуждением")
+        set("пятый пароль", "шестой пароль")
+        see("Пароль под принуждением задан")
+        core.visit()
+        val last = core.session.value
+        away()
+        type("Пароль", "шестой пароль")
+        tap("Открыть")
+        until("being opened") { core.renewing.value.takeIf { it && core.session.value == null } }
+        core.lock()
+        until("it is over") { screen.onAllNodes(hasText("С возвращением")).fetchSemanticsNodes().isNotEmpty().takeIf { it && !core.hidden } }
+        assertNull(core.session.value)
+        type("Пароль", "шестой пароль")
+        tap("Открыть")
+        see("Пока никого")
+        assertTrue(core.session.value !== last)
         assertFalse(core.hidden)
         assertTrue(core.talks.value!!.isEmpty())
     }

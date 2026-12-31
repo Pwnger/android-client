@@ -705,7 +705,7 @@ class Core(private val app: Application) {
             }
             val trouble = unlock(password).exceptionOrNull()?.message
             if (covered) {
-                if (session.value != null) uncover() else {
+                if (session.value != null) if (renewing.value) uncover() else lock() else {
                     hidden = false
                     visible.value = present
                 }
@@ -1050,7 +1050,8 @@ class Core(private val app: Application) {
 
     /** Wipes the keys, the database and everything shown from memory. */
     fun lock() {
-        val old = session.value ?: return
+        // "Log out" or the screen going off, while another database is being opened: `again` closes it as soon as it is open.
+        val old = session.value ?: return renewing.update { false }
         endViewing()
         val drafts = pending.toMap()
         val once = studio.once.toMap()
