@@ -20,6 +20,8 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.content.edit
 import androidx.core.graphics.createBitmap
+import androidx.emoji2.text.EmojiCompat
+import androidx.emoji2.text.MetadataRepo
 import com.pwnall.pwnger.ui.PROFILE_STEP
 import com.pwnall.pwnger.ui.Page
 import com.pwnall.pwnger.ui.about
@@ -28,6 +30,7 @@ import com.pwnall.pwnger.ui.target
 import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
+import kotlin.concurrent.thread
 import kotlin.properties.ReadWriteProperty
 import kotlin.reflect.KProperty
 import kotlinx.coroutines.CoroutineDispatcher
@@ -69,6 +72,7 @@ import uniffi.msgr.Picture
 import uniffi.msgr.Session
 import uniffi.msgr.Status
 import uniffi.msgr.Step
+import uniffi.msgr.StickerPack
 import uniffi.msgr.Story
 import uniffi.msgr.Trouble
 import uniffi.msgr.Watched
@@ -85,6 +89,16 @@ class App : Application() {
         Os.setenv("TMPDIR", cacheDir.path, true)
         Os.setenv("PATH", applicationInfo.nativeLibraryDir, true)
         core = Core(this)
+        // The library itself would ask the services of Google for a font. That is switched off in the manifest.
+        EmojiCompat.init(object : EmojiCompat.Config({ done ->
+            thread(name = "emoji") {
+                try {
+                    done.onLoaded(MetadataRepo.create(assets, "PwngerEmoji.ttf"))
+                } catch (e: IOException) {
+                    done.onFailed(e)
+                }
+            }
+        }) {}.setReplaceAll(true))
     }
 }
 
@@ -146,8 +160,8 @@ class Viewing(val blob: Long) {
     }
 }
 
-/** A text or files from another program. */
-class Shared(val text: String?, val files: List<Uri>, val type: String?) {
+/** A text or files from another program, or a set of stickers from ours. */
+class Shared(val text: String?, val files: List<Uri>, val type: String?, val pack: StickerPack? = null) {
     /** Being given away already. The screen may be made anew meanwhile, and it must not go twice. */
     var given = false
 }
@@ -932,6 +946,14 @@ class Core(private val app: Application) {
 
     /** What is at hand without waiting. */
     fun ready(blob: Long): ImageBitmap? = pictures[blob to false] ?: pictures[blob to true]
+
+    /** How many times a set of stickers was added or removed. */
+    var sets by mutableIntStateOf(0)
+
+    /** The first look at a sticker that has been checked. */
+    fun keep(blob: Long, still: ImageBitmap) {
+        pictures.put(blob to true, still)
+    }
 
     /** The letter has disappeared: its photo does not stay in memory. */
     fun forget(blob: Long) {

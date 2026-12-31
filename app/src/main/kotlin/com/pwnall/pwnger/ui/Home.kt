@@ -162,13 +162,18 @@ fun Resources.span(seconds: Int): String {
 
 /** What the message is about, in one line. */
 fun Resources.gist(content: Content): String = when (content) {
-    is Content.Text -> content.words.text
+    is Content.Text -> content.veiled
     is Content.Photo -> getString(R.string.photo)
     is Content.Voice -> getString(R.string.voice_of, length(content.ms))
     is Content.Video -> getString(R.string.video_of, length(content.ms))
     is Content.Circle -> getString(R.string.circle_of, length(content.ms))
     is Content.File -> content.name
     is Content.Spot, is Content.Place -> getString(R.string.spot)
+    is Content.Checklist -> content.list.title.let { if (it.isEmpty()) getString(R.string.checklist) else getString(R.string.checklist_of, it) }
+    is Content.Sticker -> "${content.emoji} ${getString(R.string.sticker)}"
+    is Content.OwnSticker -> getString(R.string.sticker)
+    is Content.Pack -> getString(R.string.pack_of, content.name)
+    is Content.Pinned -> getString(if (content.on) R.string.letter_pinned else R.string.letter_unpinned)
     Content.Joined -> getString(R.string.joined)
     Content.Left -> getString(R.string.left)
     is Content.Called -> getString(R.string.called, content.name)

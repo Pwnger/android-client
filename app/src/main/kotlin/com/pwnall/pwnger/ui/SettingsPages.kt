@@ -66,6 +66,7 @@ import com.pwnall.pwnger.Look
 import com.pwnall.pwnger.R
 import com.pwnall.pwnger.Settings as AppSettings
 import com.pwnall.pwnger.allowed
+import com.pwnall.pwnger.failure
 import com.pwnall.pwnger.look
 import com.pwnall.pwnger.nearbyPermissions
 import com.pwnall.pwnger.wanderPermissions
@@ -85,7 +86,6 @@ import kotlinx.coroutines.sync.withLock
 import com.pwnall.pwnger.NOTHING
 import com.pwnall.pwnger.wifiOn
 import com.pwnall.pwnger.hushLetters
-import android.provider.DocumentsContract
 
 /** Connection: how it is now, what happened and how to start over. */
 @Composable
@@ -248,8 +248,8 @@ fun NearbyPage() {
             try {
                 writeFile(context.contentResolver, uri) { to -> to.write(bundle) }
                 core.say(words.getString(R.string.bundle_saved))
-            } catch (_: IOException) {
-                core.say(words.getString(R.string.file_failed))
+            } catch (e: IOException) {
+                core.say(words.getString(failure(e)))
             }
         }
     }
@@ -468,20 +468,13 @@ fun BackupPage() {
                     val near = core.copyPlace()
                     try {
                         it.exportBackup(near.path)
-                        var begun = false
-                        try {
-                            writeFile(context.contentResolver, uri) { to -> begun = true; near.inputStream().use { from -> from.copyTo(to) } }
-                        } catch (e: IOException) {
-                            // A piece of a copy is of no use. If nothing was written, a former copy may still be there.
-                            if (begun) quietly { DocumentsContract.deleteDocument(context.contentResolver, uri) }
-                            throw e
-                        }
+                        writeFile(context.contentResolver, uri) { to -> near.inputStream().use { from -> from.copyTo(to) } }
                     } finally {
                         near.delete()
                     }
                     core.say(words.getString(R.string.backup_saved))
-                } catch (_: IOException) {
-                    core.say(words.getString(R.string.file_failed))
+                } catch (e: IOException) {
+                    core.say(words.getString(failure(e)))
                 }
             }
         }

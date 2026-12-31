@@ -22,8 +22,8 @@ import uniffi.msgr.Words
 
 /** What the chat reports as read: a letter below the edge of the screen is not. */
 class SeenTest {
-    private fun letter(seq: Long, content: Content = Content.Text(Words("$seq"), emptyList()), lasts: Int = 0, due: Long? = null, fate: Fate = Fate.RECEIVED) = Letter(
-        seq, seq, false, fate, content, null, 0, 0, lasts, due, emptyList(), false, null, null, false, false, false, null,
+    private fun letter(seq: Long, content: Content = Content.Text(Words("$seq"), emptyList(), "$seq", null), lasts: Int = 0, due: Long? = null, fate: Fate = Fate.RECEIVED) = Letter(
+        seq, seq, false, fate, content, null, 0, 0, lasts, due, emptyList(), emptyList(), false, null, null, false, false, false, null,
     )
 
     @Test

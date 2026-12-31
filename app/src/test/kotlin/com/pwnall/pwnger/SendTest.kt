@@ -17,6 +17,8 @@ import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.provider.OpenableColumns
 import android.provider.Settings
+import android.system.ErrnoException
+import android.system.OsConstants
 import android.view.View
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasContentDescription
@@ -26,6 +28,7 @@ import androidx.core.net.toUri
 import com.pwnall.pwnger.ui.Page
 import com.pwnall.pwnger.ui.point
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.io.File
 import java.io.FileNotFoundException
 import java.time.Duration
@@ -268,6 +271,19 @@ class SendTest : Stage() {
         tap("Удалить")
         gone("план.txt")
         assertTrue(letters().none { (it.content as? Content.File)?.name == "план.txt" })
+    }
+
+    @Test
+    fun `no piece of a file is left where it was being saved`() {
+        val out = File(app.cacheDir, "piece")
+        val full = IOException(ErrnoException("write", OsConstants.ENOSPC))
+        val told = runCatching { writeFile(app.contentResolver, served(out)) { it.write(ByteArray(9)); throw full } }
+        assertEquals(full, told.exceptionOrNull())
+        assertFalse(out.exists())
+        assertEquals(R.string.disk_full, failure(full))
+        assertEquals(R.string.file_failed, failure(IOException()))
+        writeFile(app.contentResolver, served(out)) { it.write(ByteArray(9)) }
+        assertEquals(9, out.length())
     }
 
     @Test

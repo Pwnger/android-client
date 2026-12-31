@@ -47,6 +47,8 @@ class WelcomeTest : Stage() {
         see("Приложение не собирает для нас сведений о вас")
         shot("welcome-policy")
         screen.onNode(hasText("PRIVACY.ru.md", substring = true)).performScrollTo().performFirstLinkClick { it.item.toString().contains("PRIVACY.ru.md") }
+        see("Браузер откроет её напрямую")
+        tap("Открыть")
         assertEquals("https://github.com/Pwnger/core/blob/main/PRIVACY.ru.md", shadowOf(app).nextStartedActivity.dataString)
         tap("Закрыть")
         tap("Условия использования")

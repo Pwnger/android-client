@@ -8,7 +8,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
@@ -24,7 +23,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.DragInteraction
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,9 +35,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -73,6 +74,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -82,13 +84,16 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateSetOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.SnapshotStateSet
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -121,6 +126,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.painterResource
@@ -135,6 +141,8 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.ResolvedTextDirection
@@ -177,6 +185,8 @@ import uniffi.msgr.Content
 import uniffi.msgr.Fate
 import uniffi.msgr.Letter
 import uniffi.msgr.Standing
+import uniffi.msgr.StickerFit
+import uniffi.msgr.StickerPlace
 import uniffi.msgr.Tale
 import uniffi.msgr.usualReactions
 
@@ -206,7 +216,7 @@ val Talk.ready
     }
 
 /** What goes on in the chat besides the messages themselves. */
-private class Desk(at: Long?, private val chat: Long, private val studio: Studio) {
+private class Desk(at: Long?, private val chat: Long, private val studio: Studio, val whole: SnapshotStateSet<Long>, open: MutableState<Panel?>) {
     /** The message being answered. */
     var reply
         get() = studio.replies[chat]
@@ -242,6 +252,27 @@ private class Desk(at: Long?, private val chat: Long, private val studio: Studio
         reply = reply ?: along.reply
     }
 
+    /** Letters whose hidden words have been uncovered. Until another page is opened. */
+    val bare = mutableStateSetOf<Long>()
+
+    /** A letter that is just growing to its full length. */
+    var growing: Long? = null
+
+    /** The pinned letters. */
+    var pins by mutableStateOf(emptyList<Letter>())
+
+    /** What is open instead of the keyboard, whether somebody types in it, and whether it goes away for the keyboard. */
+    var panel by open
+    var typing by mutableStateOf(false)
+    var recalled by mutableStateOf(false)
+
+    /** Closes the panel. The [keyboard] takes its place. */
+    fun shut(keyboard: Boolean = false) {
+        recalled = keyboard
+        panel = null
+        typing = false
+    }
+
     /** The search is open. */
     var seeking by mutableStateOf(false)
     val sought = TextFieldState()
@@ -264,7 +295,11 @@ fun ChatPage(id: Long, at: Long?) {
     val studio = core.studio
     // Once is enough: back from another page, the person finds the chat where they have left it.
     var aimed by rememberSaveable { mutableStateOf(at == null) }
-    val desk = remember { Desk(at.takeIf { !aimed }, id, studio) }
+    // Long letters shown in full. Cut again while another page was open, they would move what is being read.
+    val whole = rememberSaveable(saver = listSaver({ it.toList() }, { mutableStateSetOf(*it.toTypedArray()) })) { mutableStateSetOf<Long>() }
+    // A set is opened from the panel and leads back to it.
+    val open = rememberSaveable { mutableStateOf<Panel?>(null) }
+    val desk = remember { Desk(at.takeIf { !aimed }, id, studio, whole, open) }
     LaunchedEffect(desk.aim) { if (desk.aim == null) aimed = true }
     val cinema = rememberCinema() ?: return
     val (take, review) = taken(id)
@@ -283,9 +318,16 @@ fun ChatPage(id: Long, at: Long?) {
     DisposableEffect(player) {
         onDispose { player.stop() }
     }
+    LaunchedEffect(Unit) { core.watch(id) { it.pinned(id) }.collect { desk.pins = it } }
     BackHandler(desk.seeking) { desk.close() }
+    BackHandler(desk.panel != null) { desk.shut() }
     Scaffold(
-        topBar = { AnimatedContent(desk.seeking, label = "top") { if (it) Seek(id, desk) else Top(talk) { desk.seeking = true } } },
+        topBar = {
+            Column {
+                AnimatedContent(desk.seeking, label = "top") { if (it) Seek(id, desk) else Top(talk) { desk.seeking = true } }
+                Pins(id, desk.pins, talk.ready) { desk.aim = it }
+            }
+        },
         bottomBar = { Bottom(talk, player, cinema, desk, take, review) },
     ) { room ->
         Box(Modifier.padding(room).fillMaxSize()) {
@@ -380,11 +422,17 @@ fun news(rows: List<Item>, now: List<Long>, before: Set<Long>, low: Long?): Bool
     if (now.isEmpty()) return rows.isEmpty() && low == null
     fun place(seq: Long?) = rows.indexOfFirst { it.letter.seq == seq }
     val due = rows.any { (m) ->
-        val over = m.content.savable || m.content is Content.Text || m.content is Content.Spot || m.fate == Fate.FAILED || m.fate == Fate.CANCELLED
+        val over = m.content.savable || m.content.seen || m.fate == Fate.FAILED || m.fate == Fate.CANCELLED
         m.seq in now && !m.outgoing && m.lasts > 0 && m.dueMs == null && over
     }
     return due || now.any { it !in before } || place(now.first()) < place(low)
 }
+
+/** The file whose picture is kept in memory. */
+private val Content.look get() = (this as? Content.Photo)?.blob ?: (this as? Content.OwnSticker)?.blob
+
+/** Nothing has to come after such a letter before it can be read. */
+private val Content.seen get() = this is Content.Text || this is Content.Spot || this is Content.Checklist || this is Content.Sticker || (this as? Content.OwnSticker)?.ready == true
 
 /** A finger may break it off: then the list stays where the person wants it, and the way is over all the same. */
 private suspend fun LazyListState.jump(place: Int, inset: Int = 0) = try {
@@ -407,7 +455,7 @@ private fun Letters(talk: Talk, player: Player, cinema: Cinema, desk: Desk, cove
     SideEffect { desk.letters = shown }
     val rows = remember(shown) { rows(shown) }
     // The photos of letters that are gone, deleted or out of their time, do not stay in memory.
-    val photos = remember(shown) { shown.mapNotNullTo(HashSet()) { (it.content as? Content.Photo)?.blob } }
+    val photos = remember(shown) { shown.mapNotNullTo(HashSet()) { it.content.look } }
     val before = remember { mutableSetOf<Long>() }
     LaunchedEffect(photos) {
         (before - photos).forEach(core::forget)
@@ -416,7 +464,7 @@ private fun Letters(talk: Talk, player: Player, cinema: Cinema, desk: Desk, cove
     }
     // Nobody will see their time run out from another page.
     val fading by rememberUpdatedState(shown.filter { it.lasts > 0 })
-    DisposableEffect(Unit) { onDispose { fading.forEach { (it.content as? Content.Photo)?.let { photo -> core.forget(photo.blob) } } } }
+    DisposableEffect(Unit) { onDispose { fading.forEach { it.content.look?.let(core::forget) } } }
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
     // Only messages that arrived while we watched come alive: old ones are already in place.
@@ -535,10 +583,19 @@ private fun Letters(talk: Talk, player: Player, cinema: Cinema, desk: Desk, cove
         LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(horizontal = 12.dp, vertical = 8.dp), reverseLayout = true) {
             items(rows, { it.letter.seq }) { row ->
                 val glow by animateColorAsState(MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = if (lit == row.letter.seq) 0.6f else 0f), label = "lit")
-                Column(Modifier.animateItem().fillMaxWidth().drawBehind { drawRoundRect(glow, cornerRadius = CornerRadius(20.dp.toPx())) }) {
+                val tall = remember { IntArray(1) }
+                val grows = Modifier.onSizeChanged {
+                    val by = it.height - tall[0]
+                    tall[0] = it.height
+                    if (desk.growing != row.letter.seq || by <= 0) return@onSizeChanged
+                    desk.growing = null
+                    // The list holds on to the lower end, and the person reads on from where the letter was cut.
+                    scope.launch { list.scrollBy(by.toFloat()) }
+                }
+                Column(Modifier.animateItem().then(grows).fillMaxWidth().drawBehind { drawRoundRect(glow, cornerRadius = CornerRadius(20.dp.toPx())) }) {
                     row.day?.let { key(row.letter.seq) { Day(row.letter.timeMs, Modifier.onSizeChanged { dates[row.letter.seq] = it.height }) } }
                     when (row.letter.content) {
-                        Content.Joined, Content.Left, is Content.Timer, is Content.Called -> Event(row.letter, talk)
+                        Content.Joined, Content.Left, is Content.Timer, is Content.Called, is Content.Pinned -> Event(row.letter, talk) { desk.aim = it }
                         else -> Bubble(row, talk, player, cinema, desk, save, row.letter.seq > old.longValue) { smiles[row.letter.seq] = it.height }
                     }
                 }
@@ -606,9 +663,11 @@ private val NEAR = 3.dp
 internal fun crosses(offset: Int, size: Int, start: Int, end: Int) = maxOf(offset, start) < minOf(offset + size, end)
 
 @Composable
-private fun Event(m: Letter, talk: Talk) = Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), Alignment.Center) {
+private fun Event(m: Letter, talk: Talk, go: (Long) -> Unit) = Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), Alignment.Center) {
     val who = m.from ?: if (m.outgoing) stringResource(R.string.you) else LocalResources.current.title(talk)
-    Text("$who: ${LocalResources.current.summary(m)}", textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+    val pin = m.content as? Content.Pinned
+    val leads = if (pin == null) Modifier else Modifier.clip(CircleShape).clickable(onClickLabel = stringResource(R.string.to_original)) { go(pin.seq) }.padding(horizontal = 14.dp, vertical = 6.dp)
+    Text("$who: ${LocalResources.current.gist(m.content)}", leads, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
 }
 
 /** Whose message it is. */
@@ -636,7 +695,7 @@ private fun Bubble(row: Item, talk: Talk, player: Player, cinema: Cinema, desk: 
     var deleting by remember { mutableStateOf(false) }
     val held = Modifier.pointerInput(Unit) { detectTapGestures(onLongPress = { pick() }) }.semantics { onLongClick(label) { pick(); true } }
     Column(Modifier.fillMaxWidth().swiped(reply).padding(top = if (row.first) GAP else NEAR), horizontalAlignment = if (m.outgoing) Alignment.End else Alignment.Start) {
-        if (picking) Palette(m, talk.id, reacts, reply, save, { deleting = true }) { picking = false }
+        if (picking) Palette(m, talk.id, reacts, reply, save, desk, { deleting = true }) { picking = false }
         if (deleting) Erase(m, talk.id) { deleting = false }
         Surface(
             Modifier.widthIn(max = 320.dp).semantics(mergeDescendants = true) { contentDescription = author }.then(held).graphicsLayer {
@@ -645,7 +704,7 @@ private fun Bubble(row: Item, talk: Talk, player: Player, cinema: Cinema, desk: 
                 alpha = ((grown.value - 0.4f) * 3).coerceIn(0f, 1f)
                 transformOrigin = TransformOrigin(if (m.outgoing) 1f else 0f, 1f)
             },
-            shape, if (m.content is Content.Circle && !m.once) Color.Transparent else if (m.outgoing) colors.primaryContainer else colors.surfaceContainerLow,
+            shape, if ((m.content is Content.Circle || m.content is Content.Sticker || m.content is Content.OwnSticker) && !m.once) Color.Transparent else if (m.outgoing) colors.primaryContainer else colors.surfaceContainerLow,
         ) {
             Column(Modifier.padding(4.dp)) {
                 if (row.first && !m.outgoing) m.from?.let {
@@ -661,9 +720,9 @@ private fun Bubble(row: Item, talk: Talk, player: Player, cinema: Cinema, desk: 
                     if (m.tale?.reaction == true) {
                         Smile(body.words.text)
                         Foot(m, Modifier.align(Alignment.End))
-                    } else Worded(m, body, desk.sought.string.trim(), pick)
+                    } else Worded(m, body, desk, pick)
                 } else {
-                    Body(m, talk.id, player, cinema, save, pick)
+                    Body(m, talk.id, talk.ready, player, cinema, save, pick)
                     if (body !is Content.Voice || !body.ready || m.once) Foot(m, Modifier.align(Alignment.End))
                 }
             }
@@ -778,7 +837,7 @@ private fun Reactions(m: Letter, chat: Long, ours: Boolean, modifier: Modifier) 
 
 /** Choosing a reaction above a message: the emoji pop out one after another. */
 @Composable
-private fun Palette(m: Letter, chat: Long, reacts: Boolean, reply: (() -> Unit)?, save: (Content) -> Unit, erase: () -> Unit, close: () -> Unit) {
+private fun Palette(m: Letter, chat: Long, reacts: Boolean, reply: (() -> Unit)?, save: (Content) -> Unit, desk: Desk, erase: () -> Unit, close: () -> Unit) {
     val core = core
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboard.current
@@ -789,9 +848,12 @@ private fun Palette(m: Letter, chat: Long, reacts: Boolean, reply: (() -> Unit)?
     if (core.hidden) return
     Popup(if (m.outgoing) Alignment.TopEnd else Alignment.TopStart, IntOffset(0, lift), close, PopupProperties(focusable = true)) {
         Surface(Modifier.padding(4.dp), RoundedCornerShape(28.dp), MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 6.dp) {
-            FlowRow(Modifier.widthIn(max = 344.dp).padding(4.dp).animateContentSize(spring(0.8f, 500f)), itemVerticalAlignment = Alignment.CenterVertically) {
+            if (all) Board(Modifier.widthIn(max = 344.dp).height(360.dp).padding(top = 4.dp), m.reactions.filter { it.mine }.map { it.emoji }.toSet()) { emoji ->
+                toggle(core, chat, m, emoji)
+                close()
+            } else FlowRow(Modifier.widthIn(max = 344.dp).padding(4.dp).animateContentSize(spring(0.8f, 500f)), itemVerticalAlignment = Alignment.CenterVertically) {
                 val short = m.reactions.find { it.mine }?.emoji.let { listOfNotNull(it) + usual }.distinct().take(5)
-                if (reacts) (if (all) usual else short).forEachIndexed { i, emoji ->
+                if (reacts) short.forEachIndexed { i, emoji ->
                     key(emoji) {
                         Choice(emoji, i, m.reactions.any { it.mine && it.emoji == emoji }) {
                             toggle(core, chat, m, emoji)
@@ -799,10 +861,17 @@ private fun Palette(m: Letter, chat: Long, reacts: Boolean, reply: (() -> Unit)?
                         }
                     }
                 }
-                if (reacts && !all) Tap(R.drawable.ic_add_reaction, stringResource(R.string.more_reactions)) { all = true }
+                if (reacts) Tap(R.drawable.ic_add_reaction, stringResource(R.string.more_reactions)) { all = true }
                 if (reply != null) Tap(R.drawable.ic_reply, stringResource(R.string.reply)) { reply(); close() }
                 if (m.content.savable && !m.once) Tap(R.drawable.ic_download, stringResource(R.string.to_phone)) { save(m.content); close() }
-                val words = (m.content as? Content.Text)?.words?.text ?: (m.content as? Content.Spot)?.point
+                val pinned = desk.pins.any { it.seq == m.seq }
+                if (reacts) Tap(if (pinned) R.drawable.ic_keep_off else R.drawable.ic_push_pin, stringResource(if (pinned) R.string.unpin_letter else R.string.pin_letter)) {
+                    core.tell { it.pinLetter(chat, m.seq, !pinned) }
+                    close()
+                }
+                val text = m.content as? Content.Text
+                if (text?.words?.marks?.any { it.hidden } == true && m.seq !in desk.bare) Tap(R.drawable.ic_visibility, stringResource(R.string.show_hidden)) { desk.bare += m.seq; close() }
+                val words = text?.words?.text ?: (m.content as? Content.Spot)?.point ?: (m.content as? Content.Checklist)?.list?.lines
                 if (words != null) {
                     Tap(R.drawable.ic_content_copy, stringResource(R.string.copy)) {
                         // The dialog will close before the system accepts the text.
@@ -845,7 +914,7 @@ fun Choice(emoji: String, place: Int, mine: Boolean, pick: () -> Unit) {
 }
 
 @Composable
-private fun Body(m: Letter, chat: Long, player: Player, cinema: Cinema, save: (Content) -> Unit, hold: () -> Unit) {
+private fun Body(m: Letter, chat: Long, may: Boolean, player: Player, cinema: Cinema, save: (Content) -> Unit, hold: () -> Unit) {
     if (m.once) return Sealed(m, chat, hold)
     when (val body = m.content) {
         is Content.Photo -> Photo(m, body, chat, hold)
@@ -854,24 +923,54 @@ private fun Body(m: Letter, chat: Long, player: Player, cinema: Cinema, save: (C
         is Content.Video -> Video(m, body, chat, hold)
         is Content.File -> Document(m, body, chat, save)
         is Content.Spot -> Pin(body, hold)
-        is Content.Text, is Content.Place, is Content.Timer, is Content.Called, Content.Joined, Content.Left -> {}
+        is Content.Checklist -> Points(m, body.list, chat, may, hold)
+        is Content.Sticker, is Content.OwnSticker -> Stuck(m, chat, hold)
+        is Content.Pack -> PackLetter(m, body, chat, hold)
+        is Content.Text, is Content.Place, is Content.Timer, is Content.Called, is Content.Pinned, Content.Joined, Content.Left -> {}
     }
 }
 
-/** The time goes to the end of the last line if there is room: a short reply stays short. */
+/** The time goes to the end of the last line if there is room: a short reply stays short. Of a very long letter only the beginning is seen. */
 @Composable
-private fun Worded(m: Letter, body: Content.Text, sought: String, hold: () -> Unit) {
+private fun Worded(m: Letter, body: Content.Text, desk: Desk, hold: () -> Unit) {
     // The finger is followed by an older run of this function: both have to see the same layout.
     val laid = remember { arrayOfNulls<TextLayoutResult>(1) }
     var leaving by remember { mutableStateOf<Address?>(null) }
     leaving?.let { Leaving(it) { leaving = null } }
+    val cut = body.short?.takeIf { m.seq !in desk.whole }
+    val said = cut ?: body.words
+    val hidden = remember(said) { said.marks.filter { it.hidden } }
+    val covered = if (m.seq in desk.bare) emptyList() else hidden
+    // An address that is cut in two would lead elsewhere, and a hidden one must not be told.
+    val links = remember(said, covered) { body.links.filter { l -> l.end <= said.text.length && covered.none { it.start < l.end && l.start < it.end } } }
+    val show = stringResource(R.string.show_hidden)
+    val uncover = { desk.bare += m.seq }
+    val text: @Composable () -> Unit = {
+        val place = Modifier.padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 5.dp).links(links, { laid[0] }, hold, covered, uncover) { leaving = it }
+        val quiet = if (covered.isEmpty()) Modifier else Modifier.clearAndSetSemantics {
+            this.text = AnnotatedString(body.veiled)
+            customActions = listOf(CustomAccessibilityAction(show) { uncover(); true })
+        }
+        Text(
+            marked(said.text, desk.sought.string.trim(), said.marks, links), place.then(quiet).veiled(hidden, covered.isNotEmpty()) { laid[0] },
+            onTextLayout = { laid[0] = it }, style = MaterialTheme.typography.bodyLarge,
+        )
+    }
+    if (cut != null) return Column {
+        text()
+        Text(
+            stringResource(R.string.in_full),
+            Modifier.clip(RoundedCornerShape(12.dp)).clickable { desk.growing = m.seq; desk.whole += m.seq }.padding(horizontal = 10.dp, vertical = 12.dp),
+            MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge,
+        )
+        Foot(m, Modifier.align(Alignment.End))
+    }
     Layout({
-        val place = Modifier.padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 5.dp).links(body.links, { laid[0] }, hold) { leaving = it }
-        Text(marked(body.words.text, sought, body.words.marks, body.links), place, onTextLayout = { laid[0] = it }, style = MaterialTheme.typography.bodyLarge)
+        text()
         Foot(m, Modifier)
     }) { (words, time), room ->
         val loose = room.copy(minWidth = 0, minHeight = 0)
-        val said = words.measure(loose)
+        val wide = words.measure(loose)
         val foot = time.measure(loose)
         val end = laid[0]?.run {
             // A right-to-left message ends at the left edge, there is no place for the time.
@@ -879,10 +978,10 @@ private fun Worded(m: Letter, body: Content.Text, sought: String, hold: () -> Un
             else 10.dp.roundToPx() + getLineRight(lineCount - 1).toInt()
         } ?: room.maxWidth
         val beside = end + foot.width <= room.maxWidth
-        val width = if (beside) maxOf(said.width, end + foot.width) else maxOf(said.width, foot.width)
-        val height = if (beside) said.height else said.height + foot.height - 4.dp.roundToPx()
+        val width = if (beside) maxOf(wide.width, end + foot.width) else maxOf(wide.width, foot.width)
+        val height = if (beside) wide.height else wide.height + foot.height - 4.dp.roundToPx()
         layout(width, height) {
-            said.place(0, 0)
+            wide.place(0, 0)
             foot.place(width - foot.width, height - foot.height)
         }
     }
@@ -1066,13 +1165,30 @@ private fun Bottom(talk: Talk, player: Player, cinema: Cinema, desk: Desk, take:
             lock = { studio.take?.locked = true },
         )
     }
-    Surface(color = MaterialTheme.colorScheme.background) {
-        Column(Modifier.navigationBarsPadding().imePadding().padding(horizontal = 12.dp, vertical = 8.dp)) {
+    // Where nobody can write now, there is nothing to choose for.
+    LaunchedEffect(mode) { if (mode != Mode.Write) desk.shut() }
+    fun stick(at: StickerPlace, instead: Boolean) = sending.run {
+        val to = desk.reply?.seq
+        core.ask(core.lane) { it.sendSticker(talk.id, to, at); true } ?: return@run
+        if (desk.reply?.seq == to) desk.reply = null
+        // It goes instead of the emoji that has brought it up.
+        if (instead) text.clearText()
+    }
+    Surface(color = MaterialTheme.colorScheme.background) { Column {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
             // Many of them must not push the field off the screen.
             Column(Modifier.heightIn(max = 168.dp).verticalScroll(rememberScrollState())) {
                 for (making in studio.makings) if (making.chat == talk.id) key(making) { Preparing(making) }
             }
             Replying(talk, desk)
+            val fits by produceState(emptyList<StickerFit>(), ready, core.sets) {
+                // No emoji is longer: there is nothing to ask about.
+                snapshotFlow { text.string.takeIf { ready && it.length <= 40 }.orEmpty() }.collectLatest { now -> value = if (now.isBlank()) emptyList() else core.ask { it.matchingStickers(now) }.orEmpty() }
+            }
+            // While the row goes away it keeps what it showed.
+            var offered by remember { mutableStateOf(fits) }
+            if (fits.isNotEmpty()) offered = fits
+            Appear(mode == Mode.Write && fits.isNotEmpty()) { key(offered) { Matching(offered) { stick(it, true) } } }
             val slide = (slideInVertically { it / 2 } + fadeIn()) togetherWith (slideOutVertically { it / 2 } + fadeOut())
             AnimatedContent(mode.takeIf { it == Mode.Answer || it == Mode.Silent }, transitionSpec = { slide }, label = "bottom") { closed ->
                 when (closed) {
@@ -1092,7 +1208,13 @@ private fun Bottom(talk: Talk, player: Player, cinema: Cinema, desk: Desk, take:
                 }
             }
         }
-    }
+        Tray(desk.panel, desk.typing, desk.recalled) { panel ->
+            Pages(panel, { desk.panel = it }) {
+                if (panel == Panel.Smiles) Board(Modifier.fillMaxSize(), hunt = { desk.typing = it }, end = { Tap(R.drawable.ic_backspace, stringResource(R.string.erase_sign)) { text.rub() } }, choose = text::insert)
+                else Stickers(Modifier.fillMaxSize()) { stick(it, false) }
+            }
+        }
+    } }
 }
 
 /** What is being answered: seen above the field until it is sent or given up. */
@@ -1121,25 +1243,40 @@ private fun Writer(chat: Long, desk: Desk, ready: Boolean) {
     LaunchedEffect(desk.reply) { if (desk.reply != null) focus.requestFocus() }
     // The draft lives in the encrypted database. It does not get into the screen state: the system stores that.
     val text = desk.text
+    val keyboard = LocalSoftwareKeyboardController.current
+    val touch = remember { MutableInteractionSource() }
+    // Whoever touches the words wants to type.
+    LaunchedEffect(Unit) { touch.interactions.collect { if (it is PressInteraction.Press && desk.panel != null) desk.shut(true) } }
+    fun show(panel: Panel) {
+        desk.panel = panel
+        keyboard?.hide()
+    }
     Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
         Row(verticalAlignment = Alignment.Bottom) {
-            // With text typed there is no icon: a miss on it would lead away from the message.
-            Attach(chat, text.text.isEmpty(), desk::answer)
-            val indent by animateDpAsState(if (text.text.isEmpty()) 0.dp else 20.dp, label = "indent")
+            PanelSwitch(desk.panel != null, Modifier.padding(4.dp), { show(Panel.Stickers) }) {
+                if (desk.panel == null) show(Panel.Smiles) else {
+                    desk.shut(true)
+                    focus.requestFocus()
+                    keyboard?.show()
+                }
+            }
             val hint = stringResource(R.string.message)
             BasicTextField(
                 text,
-                Modifier.emphasis(text, LocalResources.current).weight(1f).heightIn(min = 56.dp).padding(start = indent, end = 16.dp, top = 17.dp, bottom = 16.dp).focusRequester(focus).semantics { contentDescription = hint },
+                Modifier.emphasis(text, LocalResources.current).weight(1f).heightIn(min = 56.dp).padding(end = if (text.text.isEmpty()) 0.dp else 16.dp, top = 17.dp, bottom = 16.dp).focusRequester(focus).semantics { contentDescription = hint },
                 readOnly = !ready,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(MaterialTheme.colorScheme.onSurface),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                 keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences),
                 lineLimits = TextFieldLineLimits.MultiLine(1, 6),
+                interactionSource = touch,
                 decorator = { inner ->
                     if (text.text.isEmpty()) Text(hint, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
                     inner()
                 },
             )
+            // With text typed there is no icon: a miss on it would lead away from the message.
+            Attach(chat, text.text.isEmpty(), desk::answer)
         }
     }
 }

@@ -30,7 +30,7 @@ import uniffi.msgr.Words
 class DeskTest : Stage() {
     private val only get() = core.talks.value!!.single()
 
-    private fun bold(start: Int, end: Int, strike: Boolean = false, underline: Boolean = false) = Mark(start, end, true, false, underline, strike)
+    private fun bold(start: Int, end: Int, strike: Boolean = false, underline: Boolean = false) = Mark(start, end, true, false, underline, strike, false)
 
     @Test
     fun `selected words change their look`() {

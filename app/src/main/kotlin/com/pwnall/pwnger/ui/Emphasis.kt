@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
@@ -51,14 +52,15 @@ enum class Look(@param:StringRes val label: Int) {
     Bold(R.string.bold),
     Italic(R.string.italic),
     Underline(R.string.underline),
-    Strike(R.string.strike);
+    Strike(R.string.strike),
+    Hidden(R.string.hidden_look);
 
     val bit = 1 shl ordinal
 }
 
-private val Mark.bits get() = (if (bold) 1 else 0) or (if (italic) 2 else 0) or (if (underline) 4 else 0) or (if (strike) 8 else 0)
+private val Mark.bits get() = (if (bold) 1 else 0) or (if (italic) 2 else 0) or (if (underline) 4 else 0) or (if (strike) 8 else 0) or (if (hidden) 16 else 0)
 
-private fun mark(start: Int, end: Int, bits: Int) = Mark(start, end, bits and 1 != 0, bits and 2 != 0, bits and 4 != 0, bits and 8 != 0)
+private fun mark(start: Int, end: Int, bits: Int) = Mark(start, end, bits and 1 != 0, bits and 2 != 0, bits and 4 != 0, bits and 8 != 0, bits and 16 != 0)
 
 val Mark.style
     get() = SpanStyle(
@@ -69,17 +71,20 @@ val Mark.style
         else TextDecoration.combine(listOfNotNull(TextDecoration.Underline.takeIf { underline }, TextDecoration.LineThrough.takeIf { strike })),
     )
 
+/** Whoever writes the hidden words has to read them: in the field they only stand on another ground. */
+private val Ground = Color(0x60909090)
+
 /** What is typed and how it looks. */
 val TextFieldState.words
     get() = Words(string, textStyles.getSpanStyles(TextRange(0, text.length)).map { (style, start, end) ->
         val line = style.textDecoration ?: TextDecoration.None
-        Mark(start, end, style.fontWeight == FontWeight.Bold, style.fontStyle == FontStyle.Italic, TextDecoration.Underline in line, TextDecoration.LineThrough in line)
+        Mark(start, end, style.fontWeight == FontWeight.Bold, style.fontStyle == FontStyle.Italic, TextDecoration.Underline in line, TextDecoration.LineThrough in line, style.background == Ground)
     }.sortedBy { it.start })
 
 /** The field itself moves the marks with the letters. New ones at the edge of a marked part do not belong to it. */
 private fun TextFieldBuffer.paint(marks: List<Mark>) {
     getSpanStyles(TextRange(0, length)).forEach { removeStyle(it) }
-    for (m in marks) addStyle(m.style, TextRange(m.start, m.end), ExpandPolicy.InsideOnly)
+    for (m in marks) addStyle(if (m.hidden) m.style.copy(background = Ground) else m.style, TextRange(m.start, m.end), ExpandPolicy.InsideOnly)
 }
 
 fun TextFieldState.put(words: Words) = edit {
@@ -107,9 +112,19 @@ fun Modifier.emphasis(text: TextFieldState, words: Resources) = appendTextContex
     }
 }
 
-/** A tap opens a link. A long press means the whole letter here too, which a link of the system would not let through. */
-fun Modifier.links(links: List<Address>, laid: () -> TextLayoutResult?, hold: () -> Unit, open: (Address) -> Unit) = if (links.isEmpty()) this
-else pointerInput(links) { detectTapGestures(onLongPress = { hold() }) { at -> laid()?.link(at, links)?.let(open) } }
+/**
+ * A tap opens a link, or uncovers the words that are [covered]. A long press means the whole letter here too, which a link of
+ * the system would not let through.
+ */
+fun Modifier.links(
+    links: List<Address>, laid: () -> TextLayoutResult?, hold: () -> Unit, covered: List<Mark> = emptyList(), uncover: () -> Unit = {}, open: (Address) -> Unit,
+) = if (links.isEmpty() && covered.isEmpty()) this
+else pointerInput(links, covered) {
+    detectTapGestures(onLongPress = { hold() }) { at ->
+        val seen = laid() ?: return@detectTapGestures
+        if (covered.any { m -> seen.places(m).any { it.getBounds().contains(at) } }) uncover() else seen.link(at, links)?.let(open)
+    }
+}
     // With more than 32 actions in one place Compose throws.
     .semantics { customActions = links.take(20).map { CustomAccessibilityAction(it.address) { open(it); true } } }
 
@@ -120,9 +135,9 @@ private fun TextLayoutResult.link(at: Offset, links: List<Address>): Address? {
     return links.find { letter >= it.start && letter < it.end }
 }
 
-/** The words of a link may say anything, so the person sees where it really leads. */
+/** The words of a link may say anything, so the person sees where it really leads. [said] comes when there is a notice to be seen. */
 @Composable
-fun Leaving(link: Address, close: () -> Unit) {
+fun Leaving(link: Address, said: () -> Unit = {}, close: () -> Unit) {
     val core = core
     if (link.own) return LaunchedEffect(link) {
         core.arrived = link.address
@@ -137,13 +152,14 @@ fun Leaving(link: Address, close: () -> Unit) {
         confirmButton = {
             Quiet(stringResource(R.string.open)) {
                 close()
-                context.show(Intent(Intent.ACTION_VIEW, link.address.toUri()).addCategory(Intent.CATEGORY_BROWSABLE))
+                if (!context.show(Intent(Intent.ACTION_VIEW, link.address.toUri()).addCategory(Intent.CATEGORY_BROWSABLE))) said()
             }
         },
         dismissButton = {
             Row {
                 Quiet(stringResource(R.string.copy)) {
                     close()
+                    said()
                     core.scope.launch {
                         clipboard.setClipEntry(ClipData.newPlainText("", link.address).toClipEntry())
                         core.say(copied)

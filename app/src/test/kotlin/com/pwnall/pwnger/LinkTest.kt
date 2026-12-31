@@ -358,7 +358,12 @@ class LinkTest : Stage() {
         // Nor does the line of a long letter: it takes several screens.
         friend.sendText(me, null, (1..200).joinToString("\n") { "Строка $it" })
         val long = androidx.compose.ui.test.hasText("Строка 200", substring = true)
+        see("Строка 9")
+        assertTrue(screen.onAllNodes(long).fetchSemanticsNodes().isEmpty())
+        shot("cut")
+        tap("Нажмите, чтобы увидеть полностью")
         see("Строка 200")
+        screen.onNode(androidx.compose.ui.test.hasScrollToIndexAction()).performScrollToIndex(0)
         screen.onNode(androidx.compose.ui.test.hasScrollToIndexAction()).performTouchInput { repeat(2) { down(center); moveBy(Offset(0f, 900f)); advanceEventTime(500); up() } }
         screen.waitForIdle()
         fun line() = screen.onAllNodes(long).fetchSemanticsNodes().firstOrNull()?.positionInRoot?.y
