@@ -688,24 +688,32 @@ class Core(private val app: Application) {
         again(password)
     }.await()
 
+    /** Another database is being opened under the cover: the service has nothing to stop for. */
+    val renewing = MutableStateFlow(false)
+
     /** That was the password of duress and the old database is gone. The new one opens at once, as after any login. */
     private suspend fun again(password: String): String? {
         finger.forget()
         val covered = hidden
-        lock()
-        // As with the ordinary password, the cover stays until it opens: the page of the entrance would tell the difference.
-        if (covered) {
-            hidden = true
-            visible.value = false
-        }
-        val trouble = unlock(password).exceptionOrNull()?.message
-        if (covered) {
-            if (session.value != null) uncover() else {
-                hidden = false
-                visible.value = present
+        renewing.value = covered
+        try {
+            lock()
+            // As with the ordinary password, the cover stays until it opens: the page of the entrance would tell the difference.
+            if (covered) {
+                hidden = true
+                visible.value = false
             }
+            val trouble = unlock(password).exceptionOrNull()?.message
+            if (covered) {
+                if (session.value != null) uncover() else {
+                    hidden = false
+                    visible.value = present
+                }
+            }
+            return trouble
+        } finally {
+            renewing.value = false
         }
-        return trouble
     }
 
     /** Network settings are read and written one after the other, whichever page asks: the last choice stays. */

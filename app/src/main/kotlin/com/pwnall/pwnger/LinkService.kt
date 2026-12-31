@@ -37,6 +37,7 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.isActive
@@ -161,7 +162,12 @@ class LinkService : Service() {
             core.session.collectLatest { session ->
                 // Until the first command is here, a stop would crash the app: Android still waits for the notification.
                 // Ending the former session takes seconds, and a new one may be open already.
-                if (session == null) return@collectLatest if (begun && core.session.value == null) stopSelf() else Unit
+                if (session == null) {
+                    // Under the cover a notification that goes and comes back would tell the password of duress from the ordinary one.
+                    core.renewing.first { !it }
+                    if (begun && core.session.value == null) stopSelf()
+                    return@collectLatest
+                }
                 // Its own scope: all of them end together with this session.
                 coroutineScope {
                     launch {

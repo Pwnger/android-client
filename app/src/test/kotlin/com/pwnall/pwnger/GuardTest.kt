@@ -18,6 +18,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowBiometricPrompt
 import org.robolectric.shadows.ShadowSystemClock
@@ -398,6 +399,7 @@ class GuardTest : Stage() {
         away()
         // The page of the entrance in between would tell it from the ordinary password.
         val old = core.session.value
+        val service = Robolectric.buildService(LinkService::class.java, Intent(app, LinkService::class.java)).create().startCommand(0, 1)
         var bare = false
         val eye = core.scope.launch(Dispatchers.Main) { core.session.collect { if (it == null && !core.hidden) bare = true } }
         type("Пароль", "пятый пароль")
@@ -416,6 +418,14 @@ class GuardTest : Stage() {
         see("Пока никого")
         eye.cancel()
         assertFalse(bare)
+        // The notification of the service has not blinked either.
+        assertFalse(shadowOf(service.get()).isStoppedBySelf)
+        core.lock()
+        until("the service stops") { shadowOf(service.get()).isStoppedBySelf.takeIf { it } }
+        service.destroy()
+        type("Пароль", "пятый пароль")
+        tap("Открыть")
+        see("Пока никого")
         assertFalse(core.hidden)
         assertTrue(core.talks.value!!.isEmpty())
     }
