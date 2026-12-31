@@ -11,7 +11,7 @@
 | Built-in bridges | the list is in the sources of the core; the recipe builds with it (`keepBridges`) and asks nobody |
 | Screenshots | `tools/screens.sh` takes them again in both languages |
 
-The only prebuilt file in the sources is the Gradle wrapper, `gradle/wrapper/gradle-wrapper.jar`. No analytics, no advertising, no Google services. Dependencies come from Google Maven, Maven Central, the Gradle plugin portal and crates.io, the sources of `lyrebird` from the GitLab of the Tor Project and the Go module proxy.
+The only prebuilt program in the sources is the Gradle wrapper, `gradle/wrapper/gradle-wrapper.jar`. `core/crates/stickers/src/frames.bin` holds drawings, packed by `core/tools/stickers.mjs` from sources that lie beside it. No analytics, no advertising, no Google services. Dependencies come from Google Maven, Maven Central, the Gradle plugin portal and crates.io, the sources of `lyrebird` from the GitLab of the Tor Project and the Go module proxy.
 
 ## Check the recipe
 
@@ -24,7 +24,7 @@ fdroid lint com.pwnall.pwnger
 fdroid build --verbose --no-tarball com.pwnall.pwnger
 ```
 
-The package from the recipe matches file by file the one built by hand, with the NDK and the Go named in the recipe:
+The package from the recipe matches file by file the one built by hand, with the NDK named in the recipe and the Go named in `tools/lyrebird.sh`:
 
 ```sh
 cd ../android-client
