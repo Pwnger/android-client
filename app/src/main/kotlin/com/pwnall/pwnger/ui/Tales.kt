@@ -1,7 +1,6 @@
 package com.pwnall.pwnger.ui
 
 import android.view.accessibility.AccessibilityManager
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -387,7 +386,7 @@ fun OwnPage() {
     val own by remember { core.own() }.collectAsStateWithLifecycle(emptyList())
     val readers by remember { core.watch(TALES) { it.readers() } }.collectAsStateWithLifecycle(null)
     val photo = photoPicker { read -> if (core.session.value != null) core.go(Page.Edit(OURS, null, read = read)) }
-    val video = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { file ->
+    val video = rememberErrand(ActivityResultContracts.PickVisualMedia()) { file ->
         if (file != null && core.session.value != null) core.go(Page.Prepare(OURS, null, file))
     }
     Sheet(stringResource(R.string.stories), stringResource(R.string.stories_about)) {

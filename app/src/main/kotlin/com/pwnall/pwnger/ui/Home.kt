@@ -8,7 +8,6 @@ import android.icu.util.MeasureUnit
 import android.os.Build
 import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -212,7 +211,7 @@ fun HomePage() {
     fun power() {
         if (!context.awake) context.stayAwake()
     }
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { power() }
+    val ask = rememberErrand(ActivityResultContracts.RequestPermission()) { power() }
     LaunchedEffect(Unit) {
         // Once and at once: without the first permission messages would come silently, without the second not at all.
         if (core.settings.asked) return@LaunchedEffect

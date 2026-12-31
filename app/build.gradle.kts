@@ -107,6 +107,8 @@ val bridge = rust("rustBridge") {
     }
 }
 
+kotlin { compilerOptions { allWarningsAsErrors = true } }
+
 android {
     namespace = "com.pwnall.pwnger"
     compileSdk { version = release(37) { minorApiLevel = 2 } }

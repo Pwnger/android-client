@@ -8,7 +8,6 @@ import android.location.LocationManager
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.LinearEasing
@@ -88,7 +87,7 @@ fun locator(then: () -> Unit): () -> Unit {
     val core = core
     val context = LocalContext.current
     val words = LocalResources.current
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { answers ->
+    val ask = rememberErrand(ActivityResultContracts.RequestMultiplePermissions()) { answers ->
         if (answers.values.any { it }) then() else core.say(words.getString(R.string.no_spot))
     }
     return { if (RIGHTS.any(context::allowed)) then() else ask.launch(RIGHTS) }

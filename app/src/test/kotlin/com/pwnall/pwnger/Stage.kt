@@ -18,6 +18,8 @@ import android.net.Uri
 import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.os.PowerManager
+import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -52,6 +54,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowActivity
 import org.robolectric.shadows.ShadowAudioRecord
 import org.robolectric.shadows.ShadowContentResolver
 import org.robolectric.shadows.ShadowSystemClock
@@ -284,7 +287,6 @@ abstract class Stage {
     }
 
     /** The person's answer to a system permission question. */
-    @Suppress("DEPRECATION") // The system itself returns it this way.
     fun allow(permission: String, yes: Boolean) {
         val shadow = shadowOf(screen.activity)
         val asked = until("question $permission") { shadow.lastRequestedPermission?.takeIf { permission in it.requestedPermissions } }
@@ -292,7 +294,7 @@ abstract class Stage {
         while (shadow.peekNextStartedActivityForResult()?.intent?.action == "android.content.pm.action.REQUEST_PERMISSIONS") shadow.nextStartedActivityForResult
         // While this question counts as open, the system refuses the next one by itself.
         ReflectionHelpers.setField(Activity::class.java, screen.activity, "mHasCurrentPermissionsRequest", false)
-        screen.runOnUiThread { screen.activity.onRequestPermissionsResult(asked.requestCode, asked.requestedPermissions, IntArray(asked.requestedPermissions.size) { if (yes) 0 else -1 }) }
+        screen.runOnUiThread { screen.activity.decide(asked, yes) }
         screen.waitForIdle()
     }
 
@@ -381,4 +383,11 @@ fun sunset(width: Int, height: Int): Bitmap {
     val hill = Path().apply { moveTo(0f, h * 0.62f); cubicTo(w * 0.12f, h * 0.4f, w * 0.22f, h * 0.47f, w * 0.44f, h * 0.62f); close() }
     canvas.drawPath(hill, paint)
     return out
+}
+
+/** What the system does with the person's answer to a question about permissions. */
+fun ComponentActivity.decide(asked: ShadowActivity.PermissionsRequest, yes: Boolean) {
+    val answers = IntArray(asked.requestedPermissions.size) { if (yes) PackageManager.PERMISSION_GRANTED else PackageManager.PERMISSION_DENIED }
+    val data = Intent().putExtra(RequestMultiplePermissions.EXTRA_PERMISSIONS, asked.requestedPermissions).putExtra(RequestMultiplePermissions.EXTRA_PERMISSION_GRANT_RESULTS, answers)
+    activityResultRegistry.dispatchResult(asked.requestCode, Activity.RESULT_OK, data)
 }

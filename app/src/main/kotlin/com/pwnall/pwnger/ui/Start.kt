@@ -3,7 +3,6 @@ package com.pwnall.pwnger.ui
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -97,15 +96,21 @@ fun StartPage() {
     val busy = core.entering
     // It may be shut again while this page is still fading away, and then it must not offer to make another one.
     val inside = core.session.collectAsStateWithLifecycle().value != null
-    LaunchedEffect(busy, inside) { if (!busy && !inside && core.exists && core.stamp != was) way = Way.Unlock }
+    LaunchedEffect(busy, inside) {
+        if (busy || inside) return@LaunchedEffect
+        if (core.exists && core.stamp != was) way = Way.Unlock
+        // The account has just been deleted.
+        if (!core.exists && way == Way.Unlock) way = Way.Create
+    }
     val password = secret()
     val again = secret()
     var words by remember { mutableStateOf("") }
     var trouble by remember { mutableStateOf("") }
     var asked by remember { mutableStateOf(false) }
+    var erasing by remember { mutableStateOf(false) }
     var paper by remember { mutableStateOf<Paper?>(null) }
     var copy by rememberSaveable { mutableStateOf<Uri?>(null) }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) copy = it }
+    val pick = rememberErrand(ActivityResultContracts.OpenDocument()) { if (it != null) copy = it }
     val locked = stringResource(R.string.locked_again)
     val welcome = stringResource(R.string.restored)
     val shake = remember { Animatable(0f) }
@@ -242,11 +247,22 @@ fun StartPage() {
     }
     paper?.let { Reading(it) { paper = null } }
     if (asked) {
-        Sure(stringResource(R.string.start_over_title), stringResource(R.string.start_over_about), stringResource(R.string.start_over), { asked = false }) {
+        val worse = stringResource(R.string.delete_for_good) to { erasing = true }
+        Sure(stringResource(R.string.start_over_title), stringResource(R.string.start_over_about), stringResource(R.string.keep_old), { asked = false }, worse) {
             wipe()
             // The logout may have been still writing when this page appeared.
             was = core.stamp
             way = Way.Restore
+        }
+    }
+    if (erasing) {
+        Sure(stringResource(R.string.delete_all_title), stringResource(R.string.delete_all_about), stringResource(R.string.delete_for_good), { erasing = false }) {
+            wipe()
+            scope.launch {
+                core.destroy()
+                // It may have been too quick for the page to notice.
+                if (!core.exists) way = Way.Create
+            }
         }
     }
 }

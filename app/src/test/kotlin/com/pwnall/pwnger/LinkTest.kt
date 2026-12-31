@@ -242,8 +242,7 @@ class LinkTest : Stage() {
         val scan = Robolectric.buildActivity(ScanActivity::class.java).setup()
         val asked = until("camera question") { shadowOf(scan.get()).lastRequestedPermission }
         assertTrue(Manifest.permission.CAMERA in asked.requestedPermissions)
-        @Suppress("DEPRECATION") // The system itself returns it this way.
-        scan.get().onRequestPermissionsResult(asked.requestCode, asked.requestedPermissions, intArrayOf(-1))
+        scan.get().decide(asked, false)
         see("Камера недоступна")
         assertTrue(scan.get().isFinishing)
         scan.pause().stop().destroy()

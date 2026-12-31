@@ -8,7 +8,6 @@ import android.graphics.Bitmap
 import android.graphics.Matrix
 import android.net.Uri
 import android.util.Size
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.compose.CameraXViewfinder
 import androidx.camera.core.CameraSelector
@@ -100,7 +99,7 @@ import com.pwnall.pwnger.openPhoto
 private fun chooser(camera: Class<out Lens>, gallery: Boolean = true, picked: (Uri?) -> Unit): () -> Unit {
     val core = core
     val context = LocalContext.current
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { answer ->
+    val pick = rememberErrand(ActivityResultContracts.StartActivityForResult()) { answer ->
         if (answer.resultCode == Activity.RESULT_OK) picked(answer.data?.data)
     }
     return {
@@ -170,7 +169,7 @@ private fun LensPage(close: () -> Unit, busy: () -> Boolean = { false }, content
     val context = LocalContext.current
     val denied = stringResource(R.string.no_camera)
     var allowed by remember { mutableStateOf(context.allowed(Manifest.permission.CAMERA)) }
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+    val ask = rememberErrand(ActivityResultContracts.RequestPermission()) {
         allowed = it
         if (!it) {
             core.say(denied)

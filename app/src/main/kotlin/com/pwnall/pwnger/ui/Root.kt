@@ -110,6 +110,7 @@ sealed interface Page {
     data object Words : Page
     data object Password : Page
     data object Duress : Page
+    data object Farewell : Page
 }
 
 /** The chat this page is about: it goes away together with it. */
@@ -293,4 +294,5 @@ private fun Show(page: Page) = when (page) {
     Page.Words -> WordsPage()
     Page.Password -> PasswordPage()
     Page.Duress -> DuressPage()
+    Page.Farewell -> FarewellPage()
 }

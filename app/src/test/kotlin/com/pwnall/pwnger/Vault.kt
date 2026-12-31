@@ -16,7 +16,7 @@ import javax.crypto.KeyGeneratorSpi
 import javax.crypto.SecretKey
 
 /** The phone's key store: a computer has none, so the keys live in memory. */
-@Suppress("DEPRECATION") // The new `Provider` constructor appeared in Android 14.
+@Suppress("DEPRECATION") // The compiler knows no other constructor here.
 object Vault {
     val keys = mutableMapOf<String, SecretKey>()
 

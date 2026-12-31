@@ -104,6 +104,8 @@ class AppTest : Stage() {
         type("Новый пароль ещё раз", "новый пароль 2")
         tap("Сменить")
         see("Пароль изменён")
+        // For its few seconds the hint covers the line.
+        gone("Пароль изменён")
         tap("24 слова")
         type("Пароль", "новый пароль 2")
         tap("Показать")
@@ -112,7 +114,7 @@ class AppTest : Stage() {
 
         tap("Выйти")
         tap("Забыли пароль?")
-        tap("Начать заново")
+        tap("Оставить старую базу")
         type("24 слова через пробел", "это не слова")
         type("Пароль", PASSWORD)
         type("Пароль ещё раз", PASSWORD)
@@ -480,8 +482,7 @@ class AppTest : Stage() {
         shadowOf(app).grantPermissions(*nearbyPermissions.toTypedArray())
         // Neighbours are found over both radios: whichever is off is offered, one after the other.
         shadowOf(app.getSystemService(BluetoothManager::class.java).adapter).setEnabled(false)
-        @Suppress("DEPRECATION")
-        app.getSystemService(WifiManager::class.java).setWifiEnabled(false)
+        shadowOf(app.getSystemService(WifiManager::class.java)).setWifiState(WifiManager.WIFI_STATE_DISABLED)
         tap("Обмен с устройствами рядом")
         assertEquals(BluetoothAdapter.ACTION_REQUEST_ENABLE, answer(null as Intent?).action)
         assertEquals(android.provider.Settings.Panel.ACTION_WIFI, answer(null as Intent?).action)

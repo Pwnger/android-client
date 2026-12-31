@@ -368,8 +368,7 @@ class RadioTest : Stage() {
         assertEquals(Gathering(R.string.wander_looking), told.last())
         assertEquals(false, wait({ air.open(2437) }) { tell(NetworkInfo.DetailedState.FAILED) })
         assertEquals("accepted, but no group", Gathering(R.string.wander_opening, refusal = NOTHING), told.last())
-        @Suppress("DEPRECATION")
-        app.getSystemService(WifiManager::class.java).isWifiEnabled = false
+        shadowOf(app.getSystemService(WifiManager::class.java)).setWifiState(WifiManager.WIFI_STATE_DISABLED)
         assertTrue(runCatching { air.open(2412) }.exceptionOrNull() is IOException)
     }
 

@@ -175,7 +175,7 @@ class KeepTest : Stage() {
 
         fun over(file: File) {
             tap("Забыли пароль?")
-            tap("Начать заново")
+            tap("Оставить старую базу")
             type("24 слова через пробел", words)
             tap("Есть файл резервной копии")
             answer(served(file))

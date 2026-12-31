@@ -8,7 +8,6 @@ import android.location.LocationManager
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.LocalActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -202,12 +201,12 @@ fun NearbyPage() {
     val words = LocalResources.current
     val status by core.status.collectAsStateWithLifecycle()
     val refused = stringResource(R.string.nearby_refused)
-    val panel = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {}
+    val panel = rememberErrand(ActivityResultContracts.StartActivityForResult()) {}
     val wifi = {
         val works = context.wifiOn
         if (!works) quietly { panel.launch(Intent(Settings.Panel.ACTION_WIFI)) }
     }
-    val bluetooth = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { wifi() }
+    val bluetooth = rememberErrand(ActivityResultContracts.StartActivityForResult()) { wifi() }
     val on = status?.offline == true
     fun turn() {
         core.tell {
@@ -230,17 +229,17 @@ fun NearbyPage() {
         turn()
         // An older Android finds nobody over Wi-Fi while the location is off, even though we never ask where we are.
         val blind = Build.VERSION.SDK_INT < 33 && !context.getSystemService(LocationManager::class.java).isLocationEnabled
-        if (blind) context.show(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) else wifi()
+        if (!blind || !context.show(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))) wifi()
     }
-    val askWifi = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+    val askWifi = rememberErrand(ActivityResultContracts.RequestMultiplePermissions()) {
         if (wanderPermissions.all(context::allowed)) gather() else core.say(refused)
     }
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { answers ->
+    val ask = rememberErrand(ActivityResultContracts.RequestMultiplePermissions()) { answers ->
         // A refusal does not get in the way: what was allowed remains, plus exchange by files.
         if (answers.values.any { !it }) core.say(refused)
         begin()
     }
-    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+    val save = rememberErrand(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         if (uri != null) core.tell {
             val bundle = it.exportLetters()
             try {
@@ -251,7 +250,7 @@ fun NearbyPage() {
             }
         }
     }
-    val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    val open = rememberErrand(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) core.tell {
             try {
                 val got = it.importLetters(readFile(context.contentResolver, uri))
@@ -385,6 +384,7 @@ fun SettingsPage() {
             Line(stringResource(R.string.backup), stringResource(R.string.backup_line), R.drawable.ic_upload, { core.go(Page.Backup) })
             Line(stringResource(R.string.words_title), icon = R.drawable.ic_key, onClick = { core.go(Page.Words) })
             Line(stringResource(R.string.change_password), icon = R.drawable.ic_password, onClick = { core.go(Page.Password) })
+            Line(stringResource(R.string.farewell), icon = R.drawable.ic_delete, onClick = { core.go(Page.Farewell) }, tint = MaterialTheme.colorScheme.error)
         }
         var paper by remember { mutableStateOf<Paper?>(null) }
         Papers { paper = it }
@@ -452,7 +452,7 @@ fun BackupPage() {
     val context = LocalContext.current
     val words = LocalResources.current
     val work = remember { Work(core.scope) }
-    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+    val save = rememberErrand(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         if (uri != null) work.run {
             core.ask {
                 // First in full beside it: half a copy must not stay in someone's storage looking like a whole one.
@@ -640,5 +640,23 @@ fun DuressPage() {
         Secret(again, stringResource(R.string.duress_again), done = ::save)
         Main(stringResource(R.string.save), Modifier.fillMaxWidth(), real.text.isNotEmpty() && new.text.isNotEmpty(), work.busy, ::save)
         if (on) Quiet(stringResource(R.string.duress_remove)) { if (real.text.isEmpty()) core.say(words.getString(R.string.real_password_needed)) else set(null) }
+    }
+}
+
+/** The end of the account on this phone. */
+@Composable
+fun FarewellPage() {
+    Private()
+    val core = core
+    val work = rememberWork()
+    val real = secret()
+    fun erase() = work.run {
+        core.ask(real.string) { s, now -> s.checkPassword(now) } ?: return@run
+        core.destroy()
+    }
+    Sheet(stringResource(R.string.farewell), stringResource(R.string.farewell_about)) {
+        Warning(stringResource(R.string.farewell_warning))
+        Secret(real, stringResource(R.string.password), done = ::erase)
+        Main(stringResource(R.string.delete_for_good), Modifier.fillMaxWidth(), real.text.isNotEmpty(), work.busy, ::erase)
     }
 }

@@ -3,7 +3,6 @@ package com.pwnall.pwnger.ui
 import android.content.ContentResolver
 import android.graphics.BitmapFactory
 import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -71,10 +70,10 @@ fun Attach(chat: Long, shown: Boolean, answer: () -> Long?) {
     // The same if this chat was hidden or deleted by then.
     fun here() = core.session.value != null && core.talks.value.orEmpty().any { it.id == chat }
     val photo = photoPicker { read -> if (here()) core.go(Page.Edit(chat, core.studio.replies[chat]?.seq, read = read)) }
-    val video = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { file ->
+    val video = rememberErrand(ActivityResultContracts.PickVisualMedia()) { file ->
         if (file != null && here()) core.go(Page.Prepare(chat, core.studio.replies[chat]?.seq, file))
     }
-    val file = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { file ->
+    val file = rememberErrand(ActivityResultContracts.OpenDocument()) { file ->
         if (file != null && here()) studio.picked[chat] = studio.picked[chat].orEmpty() + Picked(file)
     }
     // Not inside the menu: it is gone before the person answers the system.

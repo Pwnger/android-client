@@ -109,12 +109,52 @@ class WelcomeTest : Stage() {
         enter()
         core.lock()
         tap("Забыли пароль?")
-        tap("Начать заново")
+        tap("Оставить старую базу")
         type("24 слова через пробел", "слова")
         back()
         see("С возвращением")
         type("Пароль", PASSWORD)
         tap("Открыть")
+        see("Пока никого")
+    }
+
+    @Test
+    fun `account is deleted without a trace`() {
+        fun left() = app.noBackupFilesDir.list().orEmpty().filter { it.startsWith("messages") }
+        enter()
+        meet("Борис")
+        back()
+        settings()
+        tap("Удалить аккаунт")
+        shot("farewell")
+        type("Пароль", "не тот пароль")
+        tap("Удалить безвозвратно")
+        see("Неверный пароль")
+        assertTrue(left().isNotEmpty())
+        // For its few seconds the hint covers the button.
+        gone("Неверный пароль")
+        type("Пароль", PASSWORD)
+        tap("Удалить безвозвратно")
+        see("Разговор без посредников")
+        assertEquals(emptyList<String>(), left())
+        assertNull(core.session.value)
+
+        // The password is forgotten, and what lies behind it is not needed.
+        enter()
+        core.lock()
+        tap("Забыли пароль?")
+        shot("forgotten")
+        tap("Удалить безвозвратно")
+        see("Удалить всё безвозвратно?")
+        tap("Отмена")
+        assertTrue(left().isNotEmpty())
+        tap("Забыли пароль?")
+        tap("Удалить безвозвратно")
+        see("Удалить всё безвозвратно?")
+        tap("Удалить безвозвратно")
+        see("Разговор без посредников")
+        assertEquals(emptyList<String>(), left())
+        enter()
         see("Пока никого")
     }
 
@@ -159,7 +199,7 @@ class WelcomeTest : Stage() {
         core.lock()
         // The password is forgotten: there is an identity, and another one is being made instead.
         tap("Забыли пароль?")
-        tap("Начать заново")
+        tap("Оставить старую базу")
         tap("Создать новую личность")
         core.me.step = 2
         tap("Выбрать фото")

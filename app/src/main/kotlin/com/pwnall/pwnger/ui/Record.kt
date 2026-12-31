@@ -2,7 +2,6 @@ package com.pwnall.pwnger.ui
 
 import android.Manifest
 import android.view.TextureView
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -254,7 +253,7 @@ fun recording(chat: Long): () -> Boolean {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val words = LocalResources.current
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { answers ->
+    val ask = rememberErrand(ActivityResultContracts.RequestMultiplePermissions()) { answers ->
         val denied = answers.filterValues { !it }.keys
         if (denied.isNotEmpty()) core.say(words.getString(if (Manifest.permission.RECORD_AUDIO in denied) R.string.no_mic else R.string.no_camera))
     }

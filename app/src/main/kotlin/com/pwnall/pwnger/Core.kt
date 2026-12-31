@@ -73,6 +73,7 @@ import uniffi.msgr.Story
 import uniffi.msgr.Trouble
 import uniffi.msgr.Watched
 import uniffi.msgr.Words
+import uniffi.msgr.destroy as eraseDatabase
 import uniffi.msgr.speak
 
 class App : Application() {
@@ -360,6 +361,23 @@ class Core(private val app: Application) {
         }
         new
     }
+
+    /**
+     * Nothing of the account stays on this phone: neither the database with its keys nor those set aside. Whoever is at the
+     * entrance sees that something is going on there.
+     */
+    suspend fun destroy() = scope.async {
+        if (entering) return@async
+        entering = true
+        finger.forget()
+        lock()
+        // It was about a chat that is no more.
+        called = null
+        val done = withContext(Dispatchers.IO) { runCatching { eraseDatabase(db.path) } }
+        entering = false
+        me = Me()
+        done.onFailure(::trouble)
+    }.await()
 
     private fun restore(password: String, words: String, copy: Uri): Session {
         val near = copyPlace()

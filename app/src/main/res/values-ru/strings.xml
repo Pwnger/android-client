@@ -249,9 +249,15 @@
     <string name="share_net_about">Их зашифрованные письма, фото и голос пойдут через ваш интернет, до 200 МБ в сутки. Прочесть их и узнать адресата вы не сможете</string>
     <string name="show">Показать</string>
     <string name="show_password">Показать пароль</string>
-    <string name="start_over">Начать заново</string>
-    <string name="start_over_about">Без пароля переписку не открыть, восстановить его нельзя. 24 слова вернут личность, но не контакты и сообщения. Прежний файл останется рядом с новым.</string>
+    <string name="keep_old">Оставить старую базу</string>
+    <string name="start_over_about">Без пароля переписку не открыть, восстановить его нельзя. 24 слова вернут личность, но не контакты и сообщения. Оставьте старую базу, если пароль ещё может вспомниться: она останется рядом с новой.</string>
     <string name="start_over_title">Начать заново?</string>
+    <string name="delete_for_good">Удалить безвозвратно</string>
+    <string name="delete_all_title">Удалить всё безвозвратно?</string>
+    <string name="delete_all_about">База, её ключи и прежние базы на этом телефоне стираются. После этого даже верный пароль ничего не вернёт.</string>
+    <string name="farewell">Удалить аккаунт</string>
+    <string name="farewell_about">Переписка, контакты, ключи и прежние базы на этом телефоне стираются навсегда, и программа начинает с чистого листа. Контакты об этом не узнают: для них вы просто не в сети.</string>
+    <string name="farewell_warning">Личность вернут только 24 слова, а переписку — только резервная копия.</string>
     <string name="stop">Остановить</string>
     <string name="title">Название</string>
     <string name="to_latest">К последним сообщениям</string>

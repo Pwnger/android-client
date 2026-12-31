@@ -535,15 +535,20 @@ fun Dial(value: Float, change: (Float) -> Unit, modifier: Modifier = Modifier, r
 
 /** A question before what cannot be undone. */
 @Composable
-fun Sure(title: String, text: String, yes: String, close: () -> Unit, then: () -> Unit) {
+fun Sure(title: String, text: String, yes: String, close: () -> Unit, worse: Pair<String, () -> Unit>? = null, then: () -> Unit) {
     // A window of its own would come over the curtain.
     if (core.hidden) return
+    val red = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
     AlertDialog(
         onDismissRequest = close,
         confirmButton = {
-            TextButton({ close(); then() }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text(yes) }
+            // Red is what cannot be undone.
+            if (worse == null) TextButton({ close(); then() }, colors = red) { Text(yes) } else TextButton({ close(); then() }) { Text(yes) }
         },
-        dismissButton = { TextButton(close) { Text(stringResource(R.string.cancel)) } },
+        dismissButton = {
+            TextButton(close) { Text(stringResource(R.string.cancel)) }
+            if (worse != null) TextButton({ close(); worse.second() }, colors = red) { Text(worse.first) }
+        },
         icon = { Glyph(R.drawable.ic_warning) },
         title = { Text(title, textAlign = TextAlign.Center) },
         text = { Text(text, Modifier.verticalScroll(rememberScrollState())) },
@@ -603,6 +608,31 @@ class Work(private val scope: CoroutineScope) {
             }
         }
     }
+}
+
+/**
+ * A question to another program or to the system, see [com.pwnall.pwnger.Core.errand]. Every one of them goes through this.
+ * It is over before the answer is handled: that may open the next question, and it is an errand of its own.
+ */
+@Composable
+fun <I, O> rememberErrand(contract: ActivityResultContract<I, O>, then: (O) -> Unit): Errand<I> {
+    val core = core
+    val context = LocalContext.current
+    val launcher = rememberLauncherForActivityResult(contract) {
+        core.home()
+        then(it)
+    }
+    return remember(launcher) {
+        Errand { input ->
+            // Our own camera is not another app: leaving from there is leaving.
+            if ((input as? Intent)?.component?.packageName != context.packageName) core.errand()
+            launcher.launch(input)
+        }
+    }
+}
+
+fun interface Errand<I> {
+    fun launch(input: I)
 }
 
 @Composable
@@ -699,7 +729,7 @@ fun saver(): (Content) -> Unit {
     // While the person picks a place, the system may recreate the screen.
     var blob by rememberSaveable { mutableLongStateOf(0) }
     var sound by rememberSaveable { mutableStateOf(false) }
-    val place = rememberLauncherForActivityResult(Place) { uri ->
+    val place = rememberErrand(Place) { uri ->
         // Taken now: another attachment may be chosen while this one is being written.
         val (from, voice) = blob to sound
         if (uri != null) core.tell {

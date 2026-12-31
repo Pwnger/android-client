@@ -251,9 +251,15 @@
     <string name="share_net_about">Their encrypted messages, photos and voice will use your internet, up to 200 MB a day. You cannot read them or see who they are for</string>
     <string name="show">Show</string>
     <string name="show_password">Show the password</string>
-    <string name="start_over">Start over</string>
-    <string name="start_over_about">Messages cannot be opened without the password, and it cannot be recovered. The 24 words bring back the identity, but not the contacts and messages. The old file stays next to the new one.</string>
+    <string name="keep_old">Keep the old database</string>
+    <string name="start_over_about">Messages cannot be opened without the password, and it cannot be recovered. The 24 words bring back the identity, but not the contacts and messages. Keep the old database if the password may yet come to mind: it stays next to the new one.</string>
     <string name="start_over_title">Start over?</string>
+    <string name="delete_for_good">Delete for good</string>
+    <string name="delete_all_title">Delete everything for good?</string>
+    <string name="delete_all_about">The database, its keys and the earlier databases on this phone are erased. After that even the right password brings nothing back.</string>
+    <string name="farewell">Delete the account</string>
+    <string name="farewell_about">The messages, contacts, keys and earlier databases on this phone are erased for good, and the app starts as on the first day. Contacts are not told: for them you are just offline.</string>
+    <string name="farewell_warning">Only the 24 words bring the identity back, and only a backup brings back the chats.</string>
     <string name="stop">Stop</string>
     <string name="title">Title</string>
     <string name="to_latest">To the latest messages</string>

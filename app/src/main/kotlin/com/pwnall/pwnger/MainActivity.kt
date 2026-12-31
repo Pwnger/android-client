@@ -63,30 +63,6 @@ abstract class Window : ComponentActivity() {
         super.onStop()
     }
 
-    @Deprecated("Every request to another program goes through it: here they are all caught at once.")
-    override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
-        // Our own camera is not another app: leaving from there is leaving.
-        if (requestCode >= 0 && intent.component?.packageName != packageName) core.errand()
-        @Suppress("DEPRECATION")
-        super.startActivityForResult(intent, requestCode, options)
-    }
-
-    // The errand is over, though the question may have lain over our window without stopping it. Before the answer is
-    // handled: it may open the next question, and that is an errand of its own.
-    @Deprecated("Same as above.")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        core.home()
-        @Suppress("DEPRECATION")
-        super.onActivityResult(requestCode, resultCode, data)
-    }
-
-    @Deprecated("Same as above.")
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
-        core.home()
-        @Suppress("DEPRECATION")
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-    }
-
     private companion object {
         /** How many windows of the app are on the screen: two for a moment when the icon changes or a code is scanned. */
         var shown = 0
