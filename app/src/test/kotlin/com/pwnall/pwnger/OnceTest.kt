@@ -49,13 +49,6 @@ class OnceTest : Stage() {
         assertTrue(letters().first { it.seq == seq }.spent)
     }
 
-    /** The letter that has just come is still sliding into its place. */
-    private fun tapNew() {
-        see("Откроется один раз")
-        screen.mainClock.advanceTimeBy(700)
-        tap("Откроется один раз")
-    }
-
     @Test
     fun `view once photo disappears`() {
         enter()
@@ -85,7 +78,7 @@ class OnceTest : Stage() {
 
         // Pressed "back".
         friend.sendPhoto(me, null, png(sunset(600, 900)), true)
-        tapNew()
+        tap("Откроется один раз")
         val second = until("opened") { core.viewing }
         back()
         gone("Закроете или свернёте")
@@ -93,7 +86,7 @@ class OnceTest : Stage() {
 
         // Locked while it was open.
         friend.sendPhoto(me, null, png(sunset(300, 300)), true)
-        tapNew()
+        tap("Откроется один раз")
         until("opened") { core.viewing }
         core.lock()
         assertNull(core.viewing)
@@ -186,8 +179,6 @@ class OnceTest : Stage() {
         tap("Открыть")
         tap("Борис")
         assertFalse(until("mark removed") { core.studio.once[only.id] })
-        // The panel with the recording is still sliding into its place.
-        screen.mainClock.advanceTimeBy(700)
         tap("Один просмотр")
         assertTrue(core.studio.once[only.id] == true)
         tap("Отправить")

@@ -148,6 +148,17 @@ abstract class Stage {
         }
     }
 
+    /** What still slides into its place, a touch misses, and a list that still scrolls is only stopped by it. */
+    private fun still(node: SemanticsNodeInteraction) {
+        var was = node.fetchSemanticsNode().boundsInRoot
+        repeat(100) {
+            screen.mainClock.advanceTimeBy(50)
+            val now = node.fetchSemanticsNode().boundsInRoot
+            if (now == was) return
+            was = now
+        }
+    }
+
     /** Taps a button or a row with this label or description. */
     fun tap(text: String) {
         val action = SemanticsMatcher("действие «$text»") { it.config.getOrNull(SemanticsActions.OnClick)?.label == text }
@@ -156,6 +167,7 @@ abstract class Stage {
         fun click() {
             val node = screen.onAllNodes(it)[screen.onAllNodes(it).fetchSemanticsNodes().size - 1]
             near(node)
+            still(node)
             node.performClick()
         }
         try {

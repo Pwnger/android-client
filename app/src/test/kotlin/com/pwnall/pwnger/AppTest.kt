@@ -304,6 +304,8 @@ class AppTest : Stage() {
         tap("Открыть ссылку или код")
         tap("Вставить")
         see("В буфере нет ничего подходящего")
+        // While it lies over the page, a touch may miss the button.
+        gone("В буфере нет ничего подходящего")
         val other = friend().invite("Анна").link
         app.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("", " $other "))
         tap("Вставить")

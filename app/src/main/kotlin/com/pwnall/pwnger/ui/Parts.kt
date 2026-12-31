@@ -15,6 +15,7 @@ import android.view.WindowManager
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContract
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -618,6 +619,8 @@ class Work(private val scope: CoroutineScope) {
 fun <I, O> rememberErrand(contract: ActivityResultContract<I, O>, then: (O) -> Unit): Errand<I> {
     val core = core
     val context = LocalContext.current
+    // Such a question lies over our window and does not hide it: whoever leaves from under it, leaves.
+    val over = contract is ActivityResultContracts.RequestPermission || contract is ActivityResultContracts.RequestMultiplePermissions
     val launcher = rememberLauncherForActivityResult(contract) {
         core.home()
         then(it)
@@ -625,7 +628,7 @@ fun <I, O> rememberErrand(contract: ActivityResultContract<I, O>, then: (O) -> U
     return remember(launcher) {
         Errand { input ->
             // Our own camera is not another app: leaving from there is leaving.
-            if ((input as? Intent)?.component?.packageName != context.packageName) core.errand()
+            if (!over && (input as? Intent)?.component?.packageName != context.packageName) core.errand()
             launcher.launch(input)
         }
     }

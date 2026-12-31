@@ -204,6 +204,13 @@ class GuardTest : Stage() {
         choose("Фото")
         away(Duration.ofMinutes(2))
         assertTrue(core.hidden)
+        finger()
+        until("opened") { core.visible.value.takeIf { it } }
+        // A question about a permission lies over our window: it takes nobody away.
+        choose("Геопозиция")
+        until("question") { shadowOf(screen.activity).lastRequestedPermission }
+        away(Duration.ofSeconds(1))
+        assertTrue(core.hidden)
         assertSame(session, core.session.value)
     }
 
