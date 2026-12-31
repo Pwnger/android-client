@@ -1,6 +1,5 @@
 package com.pwnall.pwnger.ui
 
-import android.content.Intent
 import android.graphics.Bitmap
 import android.view.accessibility.AccessibilityManager
 import androidx.annotation.RawRes
@@ -106,7 +105,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
-import androidx.core.net.toUri
 import androidx.graphics.shapes.Morph
 import com.pwnall.pwnger.Me
 import com.pwnall.pwnger.R
@@ -118,6 +116,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import uniffi.msgr.Address
 import uniffi.msgr.longestAbout
 import uniffi.msgr.longestName
 
@@ -397,7 +396,9 @@ fun Papers(open: (Paper) -> Unit) = FlowRow(Modifier.fillMaxWidth(), Arrangement
 @Composable
 fun Reading(paper: Paper, close: () -> Unit) = Dialog(close, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
     val words = LocalResources.current
-    val context = LocalContext.current
+    var leaving by remember { mutableStateOf<Address?>(null) }
+    // What is said lies under this window.
+    leaving?.let { Leaving(it, close) { leaving = null } }
     val lines = remember(paper) { words.openRawResource(paper.text).bufferedReader().use { it.readLines() }.filter(String::isNotBlank) }
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.systemBarsPadding()) {
@@ -406,10 +407,7 @@ fun Reading(paper: Paper, close: () -> Unit) = Dialog(close, DialogProperties(us
                 for (line in lines) {
                     val level = line.takeWhile { it == '#' }.length
                     val style = MaterialTheme.typography.run { if (level == 1) headlineMedium else if (level == 2) titleMedium else bodyLarge }
-                    Text(line.drop(level).trim().linked {
-                        // What is said lies under this window.
-                        if (!context.show(Intent(Intent.ACTION_VIEW, it.toUri()))) close()
-                    }, if (level > 0) Modifier.padding(top = 8.dp).semantics { heading() } else Modifier, style = style)
+                    Text(line.drop(level).trim().linked { leaving = Address(0, 0, it, null, false) }, if (level > 0) Modifier.padding(top = 8.dp).semantics { heading() } else Modifier, style = style)
                 }
             }
         }

@@ -20,6 +20,8 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.content.edit
 import androidx.core.graphics.createBitmap
+import androidx.emoji2.text.EmojiCompat
+import androidx.emoji2.text.MetadataRepo
 import com.pwnall.pwnger.ui.PROFILE_STEP
 import com.pwnall.pwnger.ui.Page
 import com.pwnall.pwnger.ui.about
@@ -28,6 +30,7 @@ import com.pwnall.pwnger.ui.target
 import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
+import kotlin.concurrent.thread
 import kotlin.properties.ReadWriteProperty
 import kotlin.reflect.KProperty
 import kotlinx.coroutines.CoroutineDispatcher
@@ -69,6 +72,7 @@ import uniffi.msgr.Picture
 import uniffi.msgr.Session
 import uniffi.msgr.Status
 import uniffi.msgr.Step
+import uniffi.msgr.StickerPack
 import uniffi.msgr.Story
 import uniffi.msgr.Trouble
 import uniffi.msgr.Watched
@@ -85,6 +89,16 @@ class App : Application() {
         Os.setenv("TMPDIR", cacheDir.path, true)
         Os.setenv("PATH", applicationInfo.nativeLibraryDir, true)
         core = Core(this)
+        // The library itself would ask the services of Google for a font. That is switched off in the manifest.
+        EmojiCompat.init(object : EmojiCompat.Config({ done ->
+            thread(name = "emoji") {
+                try {
+                    done.onLoaded(MetadataRepo.create(assets, "PwngerEmoji.ttf"))
+                } catch (e: IOException) {
+                    done.onFailed(e)
+                }
+            }
+        }) {}.setReplaceAll(true))
     }
 }
 
@@ -146,8 +160,8 @@ class Viewing(val blob: Long) {
     }
 }
 
-/** A text or files from another program. */
-class Shared(val text: String?, val files: List<Uri>, val type: String?) {
+/** A text or files from another program, or a set of stickers from ours. */
+class Shared(val text: String?, val files: List<Uri>, val type: String?, val pack: StickerPack? = null) {
     /** Being given away already. The screen may be made anew meanwhile, and it must not go twice. */
     var given = false
 }
@@ -688,24 +702,32 @@ class Core(private val app: Application) {
         again(password)
     }.await()
 
+    /** Another database is being opened under the cover: the service has nothing to stop for. */
+    val renewing = MutableStateFlow(false)
+
     /** That was the password of duress and the old database is gone. The new one opens at once, as after any login. */
     private suspend fun again(password: String): String? {
         finger.forget()
         val covered = hidden
-        lock()
-        // As with the ordinary password, the cover stays until it opens: the page of the entrance would tell the difference.
-        if (covered) {
-            hidden = true
-            visible.value = false
-        }
-        val trouble = unlock(password).exceptionOrNull()?.message
-        if (covered) {
-            if (session.value != null) uncover() else {
-                hidden = false
-                visible.value = present
+        renewing.value = covered
+        try {
+            lock()
+            // As with the ordinary password, the cover stays until it opens: the page of the entrance would tell the difference.
+            if (covered) {
+                hidden = true
+                visible.value = false
             }
+            val trouble = unlock(password).exceptionOrNull()?.message
+            if (covered) {
+                if (session.value != null) if (renewing.value) uncover() else lock() else {
+                    hidden = false
+                    visible.value = present
+                }
+            }
+            return trouble
+        } finally {
+            renewing.value = false
         }
-        return trouble
     }
 
     /** Network settings are read and written one after the other, whichever page asks: the last choice stays. */
@@ -925,6 +947,14 @@ class Core(private val app: Application) {
     /** What is at hand without waiting. */
     fun ready(blob: Long): ImageBitmap? = pictures[blob to false] ?: pictures[blob to true]
 
+    /** How many times a set of stickers was added or removed. */
+    var sets by mutableIntStateOf(0)
+
+    /** The first look at a sticker that has been checked. */
+    fun keep(blob: Long, still: ImageBitmap) {
+        pictures.put(blob to true, still)
+    }
+
     /** The letter has disappeared: its photo does not stay in memory. */
     fun forget(blob: Long) {
         for (small in listOf(true, false)) pictures.remove(blob to small)
@@ -1042,7 +1072,8 @@ class Core(private val app: Application) {
 
     /** Wipes the keys, the database and everything shown from memory. */
     fun lock() {
-        val old = session.value ?: return
+        // "Log out" or the screen going off, while another database is being opened: `again` closes it as soon as it is open.
+        val old = session.value ?: return renewing.update { false }
         endViewing()
         val drafts = pending.toMap()
         val once = studio.once.toMap()

@@ -65,6 +65,12 @@ sealed interface Page {
     data object Home : Page
     /** `at` is the message to open at. */
     data class Chat(val id: Long, val at: Long? = null) : Page
+    /** A list that is being written: `to` is the letter it answers. */
+    data class Checklist(val chat: Long, val to: Long?) : Page
+    /** What has been sent in a chat, open at one of the kinds. */
+    data class Media(val chat: Long, val first: Shelf) : Page
+    /** A set of stickers: one that is [kept], one in a letter or one in a file. */
+    data class Pack(val kept: Long? = null, val chat: Long? = null, val seq: Long = 0, val file: Uri? = null) : Page
     /** Details about a contact, group or channel. */
     data class About(val id: Long) : Page
     data class Photo(val chat: Long, val seq: Long, val blob: Long) : Page
@@ -118,6 +124,9 @@ val Page.about
     get() = when (this) {
         is Page.Chat -> id
         is Page.About -> id
+        is Page.Checklist -> chat
+        is Page.Media -> chat
+        is Page.Pack -> chat
         is Page.Photo -> chat
         is Page.Once -> chat
         is Page.Watch -> chat
@@ -266,6 +275,9 @@ private fun Show(page: Page) = when (page) {
     Page.Home -> HomePage()
     is Page.Chat -> ChatPage(page.id, page.at)
     is Page.About -> AboutPage(page.id)
+    is Page.Checklist -> ChecklistPage(page)
+    is Page.Media -> MediaPage(page)
+    is Page.Pack -> PackPage(page)
     is Page.Photo -> PhotoPage(page)
     is Page.Once -> OncePage(page)
     is Page.Watch -> WatchPage(page)

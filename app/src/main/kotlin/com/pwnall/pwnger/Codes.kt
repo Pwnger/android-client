@@ -5,6 +5,10 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.net.Uri
+import android.provider.DocumentsContract
+import android.system.ErrnoException
+import android.system.OsConstants
+import androidx.annotation.StringRes
 import androidx.core.graphics.scale
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.BinaryBitmap
@@ -51,7 +55,7 @@ fun findQr(grey: ByteArray, stride: Int, width: Int, height: Int) =
 /** A tiny copy: stretched back, it is the blurred photo. */
 fun blurred(photo: Bitmap): Bitmap = photo.scale(BLUR, (BLUR * photo.height / photo.width).coerceIn(1, 4 * BLUR))
 
-private fun shrunk(files: ContentResolver, uri: Uri) = shrunk(ImageDecoder.createSource(files, uri.theirs()), SIDE)
+fun shrunk(files: ContentResolver, uri: Uri) = shrunk(ImageDecoder.createSource(files, uri.theirs()), SIDE)
 
 fun shrunk(from: ImageDecoder.Source, side: Int): Bitmap =
     foreign {
@@ -93,8 +97,24 @@ fun Uri.theirs() = also { if (scheme != ContentResolver.SCHEME_CONTENT) throw IO
 @Throws(IOException::class)
 fun ContentResolver.read(uri: Uri): InputStream = foreign { openInputStream(uri.theirs()) }
 
+/** All of it or nothing: a piece of a file would look like a whole one there. Until it is opened, a former file under this name is whole. */
 @Throws(IOException::class)
-fun writeFile(files: ContentResolver, uri: Uri, write: (OutputStream) -> Unit) = foreign { files.openOutputStream(uri.theirs(), "wt") }.use(write)
+fun writeFile(files: ContentResolver, uri: Uri, write: (OutputStream) -> Unit) {
+    val to = foreign { files.openOutputStream(uri.theirs(), "wt") }
+    try {
+        to.use(write)
+    } catch (e: Exception) {
+        quietly { DocumentsContract.deleteDocument(files, uri) }
+        throw e
+    }
+}
+
+/** What to say about a file that has not been read or written. */
+@StringRes
+fun failure(e: IOException): Int {
+    val full = generateSequence<Throwable>(e) { it.cause }.any { it is ErrnoException && it.errno in listOf(OsConstants.ENOSPC, OsConstants.EDQUOT) }
+    return if (full) R.string.disk_full else R.string.file_failed
+}
 
 /** Another program refuses with `null`, with a `SecurityException` or with whatever its author did not think of. For us all of that means: the file has not opened. */
 @Throws(IOException::class)
@@ -103,6 +123,8 @@ fun <T> foreign(open: () -> T?): T = try {
 } catch (e: RuntimeException) {
     throw IOException(e)
 }
+
+class Oversize : IOException("too large")
 
 /** A file from outside: the size is checked while reading, not taken on trust. */
 @Throws(IOException::class)
@@ -114,7 +136,7 @@ fun readFile(files: ContentResolver, uri: Uri): ByteArray {
             val got = from.read(piece)
             if (got < 0) break
             out.write(piece, 0, got)
-            if (out.size() > LARGEST) throw IOException("too large")
+            if (out.size() > LARGEST) throw Oversize()
         }
     }
     return out.toByteArray()

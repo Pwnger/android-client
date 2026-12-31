@@ -54,7 +54,7 @@ import uniffi.msgr.Words
 import uniffi.msgr.largest
 
 /**
- * The plus to the left of the field: a photo, a video, any file or the place where we are. `answer` gives the quoted
+ * The paperclip in the field: a photo, a video, any file, a list, a sticker of one's own or the place where we are. `answer` gives the quoted
  * letter and forgets it. Not [shown], it still finishes what was chosen with it.
  */
 @Composable
@@ -65,7 +65,8 @@ fun Attach(chat: Long, shown: Boolean, answer: () -> Long?) {
     val quoted by rememberUpdatedState(answer)
     var open by remember { mutableStateOf(false) }
     var locating by remember { mutableStateOf(false) }
-    val turn by animateFloatAsState(if (open) 45f else 0f, spring(0.5f, 400f), label = "plus")
+    var picture by remember { mutableStateOf<Uri?>(null) }
+    val turn by animateFloatAsState(if (open) 90f else 0f, spring(0.5f, 400f), label = "clip")
     // Logged out before another program has answered: with another database this number may be another person's.
     // The same if this chat was hidden or deleted by then.
     fun here() = core.session.value != null && core.talks.value.orEmpty().any { it.id == chat }
@@ -76,16 +77,20 @@ fun Attach(chat: Long, shown: Boolean, answer: () -> Long?) {
     val file = rememberErrand(ActivityResultContracts.OpenDocument()) { file ->
         if (file != null && here()) studio.picked[chat] = studio.picked[chat].orEmpty() + Picked(file)
     }
+    val sticker = rememberErrand(ActivityResultContracts.PickVisualMedia()) { file -> if (file != null && here()) picture = file }
     // Not inside the menu: it is gone before the person answers the system.
     val spot = locator { locating = true }
     Box {
-        AnimatedVisibility(shown) { Tap(R.drawable.ic_add, stringResource(R.string.attach), Modifier.padding(4.dp).graphicsLayer { rotationZ = turn }) { open = true } }
+        AnimatedVisibility(shown) { Tap(R.drawable.ic_attach_file, stringResource(R.string.attach), Modifier.padding(4.dp).graphicsLayer { rotationZ = turn }) { open = true } }
         DropdownMenu(open && !core.hidden, { open = false }, shape = MaterialTheme.shapes.large) {
-            val choices = listOf(
+            val choices = listOfNotNull(
                 Triple(R.string.photo, R.drawable.ic_image, photo),
                 Triple(R.string.video, R.drawable.ic_movie) { video.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) },
                 Triple(R.string.file, R.drawable.ic_draft) { file.launch(arrayOf("*/*")) },
                 Triple(R.string.spot, R.drawable.ic_location_on, spot),
+                // In a channel there is nobody to tick it.
+                Triple(R.string.checklist, R.drawable.ic_checklist) { core.go(Page.Checklist(chat, core.studio.replies[chat]?.seq)) }.takeIf { remember(open) { core.mayVanish(chat) } },
+                Triple(R.string.own_sticker, R.drawable.ic_mood) { sticker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
             )
             for ((label, icon, act) in choices) DropdownMenuItem({
                 Column {
@@ -96,6 +101,7 @@ fun Attach(chat: Long, shown: Boolean, answer: () -> Long?) {
             }, { open = false; act() }, leadingIcon = { Glyph(icon) })
         }
     }
+    picture?.let { file -> OwnSticker(file, { picture = null }) { studio.sticker(chat, quoted(), file) } }
     if (locating) Locating(chat, { at, once -> core.tell { it.sendSpot(chat, quoted(), at.latitude, at.longitude, ceil(at.accuracy).toInt(), once) } }) { locating = false }
     studio.picked[chat]?.firstOrNull()?.let { next ->
         key(next) { Offer(chat, next.file, { studio.picked[chat] = studio.picked[chat].orEmpty() - next }) { studio.file(chat, quoted(), next.file, it) } }
@@ -172,6 +178,7 @@ fun SharePage() {
         val old = if (shared.text == null) Words("") else core.draft(talk.id) ?: return false
         // Turned down meanwhile, or another program has brought something else and that is what the page shows now.
         if (core.shared !== shared || core.talks.value.orEmpty().none { it.id == talk.id && it.ready }) return false
+        shared.pack?.let { pack -> core.studio.pack(talk.id, null) { pack } }
         shared.text?.let { core.giveDraft(talk.id, if (old.text.isBlank()) Words(it) else old.copy(text = "${old.text}\n$it")) }
         val single = files.singleOrNull()
         core.shared = null
@@ -205,12 +212,13 @@ fun SharePage() {
         // A new letter moves a chat up, and the finger that is down already must not find another one under it.
         Cards {
             for (talk in ready) key(shared, talk.id) {
-                Line(talk.name, onClick = { if (shared.files.isEmpty()) give(talk) else chosen = talk.id }, face = { Face(talk, 44.dp) })
+                Line(talk.name, onClick = { if (shared.files.isEmpty() && shared.pack == null) give(talk) else chosen = talk.id }, face = { Face(talk, 44.dp) })
             }
         }
     }
     ready.find { it.id == chosen }?.let { talk ->
         val count = shared.files.size
-        Sure(stringResource(R.string.share_sure, talk.name), pluralStringResource(R.plurals.files, count, count), stringResource(R.string.send), { chosen = null }) { give(talk) }
+        val what = shared.pack?.let { stringResource(R.string.pack_of, it.name()) } ?: pluralStringResource(R.plurals.files, count, count)
+        Sure(stringResource(R.string.share_sure, talk.name), what, stringResource(R.string.send), { chosen = null }) { give(talk) }
     }
 }

@@ -6,6 +6,7 @@ activity = "1.13.1"
 camera = "1.7.0"
 core = "1.20.0"
 coroutines = "1.11.0"
+emoji = "1.7.0"
 jna = "5.19.1"
 kover = "0.9.11"
 lifecycle = "2.11.1"
@@ -29,6 +30,7 @@ compose-ui = { module = "androidx.compose.ui:ui" }
 core = { module = "androidx.core:core-ktx", version.ref = "core" }
 coroutines = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
 coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
+emoji = { module = "androidx.emoji2:emoji2", version.ref = "emoji" }
 jna = { module = "net.java.dev.jna:jna", version.ref = "jna" }
 junit = { module = "junit:junit", version = "4.13.2" }
 lifecycle = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }

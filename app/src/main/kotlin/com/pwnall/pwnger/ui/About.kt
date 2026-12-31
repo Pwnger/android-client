@@ -128,6 +128,7 @@ private fun Digits(code: String) = BoxWithConstraints(
 
 @Composable
 private fun Person(c: Contact) {
+    Shelves(c.id)
     if (c.confirmed) Fading(c.id, true)
     Drastic(R.string.delete_contact) { Delete(Talk.Person(c, null), it) }
 }
@@ -304,6 +305,7 @@ private fun Crowd(talk: Talk.Crowd, contacts: List<Contact>) {
     Cards(stringResource(R.string.members_title)) {
         for (m in g.members) key(m.peer.toList()) { MemberLine(g, m, leads) }
     }
+    Shelves(g.id)
     if (leads) {
         if (g.invited.isNotEmpty()) Cards(stringResource(R.string.not_answered)) {
             for (m in g.invited) key(m.peer.toList()) { MemberLine(g, m, true) }
@@ -363,5 +365,6 @@ private fun Feed(talk: Talk.Feed) {
     if (c.broken) Warning(stringResource(R.string.broken_about))
     Note(stringResource(R.string.channel_link_about))
     Shared(c.link)
+    Shelves(c.id)
     Drastic(R.string.delete_channel) { Delete(talk, it) }
 }

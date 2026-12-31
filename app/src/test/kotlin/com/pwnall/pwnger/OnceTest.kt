@@ -182,7 +182,7 @@ class OnceTest : Stage() {
         tap("Борис")
         assertFalse(until("mark removed") { core.studio.once[only.id] })
         tap("Один просмотр")
-        assertTrue(core.studio.once[only.id] == true)
+        until("marked again") { core.studio.once[only.id]?.takeIf { it } }
         tap("Отправить")
         val heard = friend.hears(me) { it.once && (it.content as? Content.Voice)?.ready == true }
         assertFalse(heard.spent)

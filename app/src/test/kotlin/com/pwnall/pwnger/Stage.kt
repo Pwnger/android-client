@@ -15,9 +15,11 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Shader
 import android.net.Uri
+import android.os.Bundle
 import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.os.PowerManager
+import androidx.core.os.BundleCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
 import androidx.compose.ui.geometry.Offset
@@ -71,6 +73,13 @@ fun served(file: File): Uri = Uri.parse("content://open.files" + file.path)
 
 private class Shelf : ContentProvider() {
     override fun onCreate() = true
+
+    /** The way the system deletes a document. */
+    override fun call(method: String, about: String?, extras: Bundle?): Bundle? {
+        val uri = extras?.let { BundleCompat.getParcelable(it, "uri", Uri::class.java) } ?: return null
+        if (method == "android:deleteDocument") File(uri.path!!).delete()
+        return Bundle.EMPTY
+    }
     override fun getType(uri: Uri) = null
     override fun query(uri: Uri, columns: Array<String>?, b: String?, c: Array<String>?, d: String?) = null
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor = ParcelFileDescriptor.open(File(uri.path!!), ParcelFileDescriptor.parseMode(mode))

@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.pwnall.pwnger.ui.Review
 import java.io.IOException
+import java.nio.ByteBuffer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -26,9 +27,11 @@ import uniffi.msgr.Part
 import uniffi.msgr.Readers
 import uniffi.msgr.Session
 import uniffi.msgr.Shape
+import uniffi.msgr.StickerPack
 import uniffi.msgr.Trouble
 import uniffi.msgr.Unsent
 import uniffi.msgr.mostStories
+import uniffi.msgr.openPack
 import uniffi.msgr.ours
 import uniffi.msgr.storyRoom
 
@@ -218,6 +221,13 @@ class Studio(private val app: Application, private val core: Core) {
         making.post { if (chat == OURS) s.publishPhoto(file, making.readers) else s.sendPhoto(chat, s.still(chat, to), file, once) }
     }
 
+    /** Any picture becomes a sticker, also one that moves. */
+    fun sticker(chat: Long, to: Long?, from: Uri) = make(chat, R.string.making, turn = easel) { s, making ->
+        val file = withContext(Dispatchers.IO) { readFile(app.contentResolver, from) }
+        val whole = ByteBuffer.allocateDirect(file.size).put(file).apply { flip() }
+        making.post { s.sendOwnSticker(chat, s.still(chat, to), whole) }
+    }
+
     /** Our photo for the contacts, or none. In turn: one that is slow to prepare must not undo what was decided after it. */
     fun face(sketch: Sketch?, lost: () -> Unit = {}) = make(OURS, R.string.making, lost = lost, turn = easel, face = true) { s, making ->
         val file = sketch?.let { withContext(Dispatchers.Default) { jpeg(it.render()) } }
@@ -250,8 +260,14 @@ class Studio(private val app: Application, private val core: Core) {
         making.post { s.sendFile(chat, s.still(chat, to), made.blob, Shape.Video(made.clip.width, made.clip.height, made.clip.ms), once) }
     }
 
-    /** The file goes as it is, with everything that is written inside. */
-    fun file(chat: Long, to: Long?, from: Uri, about: Offered) = make(chat, R.string.copying) { s, making ->
+    /** A set of stickers: checked whole before it goes. */
+    fun pack(chat: Long, to: Long?, open: () -> StickerPack) = make(chat, R.string.making, turn = easel) { s, making ->
+        val pack = withContext(Dispatchers.IO) { open() }
+        making.post { s.sendSet(chat, s.still(chat, to), pack) }
+    }
+
+    /** The file goes as it is, with everything that is written inside. Only a set of stickers is known by its name and goes as a set. */
+    fun file(chat: Long, to: Long?, from: Uri, about: Offered) = if (about.name.endsWith(PACK, true)) pack(chat, to) { openPack(about.name, readFile(app.contentResolver, from)) } else make(chat, R.string.copying) { s, making ->
         // Cancelled at the very end, the answer of the work would be thrown away and the copy would stay.
         var copy: Long? = null
         try {
@@ -299,7 +315,7 @@ class Studio(private val app: Application, private val core: Core) {
             is TooLong -> say(R.string.too_big)
             is Heavy -> say(R.string.story_heavy)
             is Crowded -> core.say(app.getString(R.string.story_many, e.free.coerceAtLeast(0)))
-            is IOException -> say(R.string.file_failed)
+            is IOException -> say(failure(e))
             else -> core.trouble(e)
         }
         null
@@ -326,6 +342,9 @@ class Studio(private val app: Application, private val core: Core) {
         return all
     }
 }
+
+/** The ending of a set of stickers. */
+const val PACK = ".pwngerStick"
 
 /** A choice, not a file: the same one may be chosen twice. */
 class Picked(val file: Uri)

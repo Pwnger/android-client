@@ -158,6 +158,7 @@ import com.pwnall.pwnger.Core
 import com.pwnall.pwnger.R
 import com.pwnall.pwnger.Talk
 import com.pwnall.pwnger.core
+import com.pwnall.pwnger.failure
 import com.pwnall.pwnger.give
 import com.pwnall.pwnger.wav
 import com.pwnall.pwnger.writeFile
@@ -743,8 +744,8 @@ fun saver(): (Content) -> Unit {
                     try {
                         writeFile(context.contentResolver, uri) { to -> if (voice) to.write(wav(it.voice(from))) else it.give(from, to) }
                         R.string.saved_open
-                    } catch (_: IOException) {
-                        R.string.file_failed
+                    } catch (e: IOException) {
+                        failure(e)
                     },
                 ),
             )

@@ -140,7 +140,10 @@ android {
     }
     // Android can run the bridge program only from an unpacked package.
     packaging { jniLibs.useLegacyPackaging = true }
+    // The emoji of the program: one file, and it is read where it lies.
+    sourceSets["main"].assets.directories += rootProject.file("core/crates/emoji/font").path
     androidResources {
+        noCompress += "ttf"
         generateLocaleConfig = true
         // A new language is a new folder: core/docs/translation.md.
         localeFilters += "en"
@@ -207,6 +210,7 @@ dependencies {
     implementation(libs.compose.ui)
     implementation(libs.core)
     implementation(libs.coroutines)
+    implementation(libs.emoji)
     implementation(libs.jna) { artifact { type = "aar" } }
     implementation(libs.lifecycle)
     implementation(libs.media.effect)

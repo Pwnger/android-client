@@ -39,6 +39,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 import uniffi.msgr.Content
 import uniffi.msgr.Standing
+import uniffi.msgr.allSmiles
 
 /** A tone instead of a voice: 16 kHz, mono, 16 bit. */
 fun tone(seconds: Double): ByteArray {
@@ -147,7 +148,7 @@ class AppTest : Stage() {
         see("😢")
         shot("reactions")
         tap("Другие реакции")
-        tap("🎉")
+        tap(allSmiles("ru").flatMap { it.all }.first { it.text == "🎉" }.name)
         fun reactions(s: uniffi.msgr.Session, chat: Long, text: String) = s.messages(chat, 50).first { (it.content as? Content.Text)?.text == text }.reactions
         until("reaction at the peer") { reactions(friend, me, "Привет! Как дорога?").singleOrNull()?.takeIf { it.emoji == "🎉" && !it.mine } }
         friend.react(me, friend.messages(me, 50).first { (it.content as? Content.Text)?.text == "Привет, Борис!" }.seq, "🔥")
