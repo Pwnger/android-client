@@ -381,11 +381,16 @@ fun SettingsPage() {
             Line(stringResource(R.string.audience), stringResource(R.string.audience_line), R.drawable.ic_web_stories, { core.go(Page.Audience) })
         }
         Cards(stringResource(R.string.identity)) {
+            val all = remember { core.profiles }
+            // The numbers of those deleted are given again.
+            val new = generateSequence(1) { it + 1 }.first { it !in all }
+            Choose(stringResource(R.string.profile_switch), all.map { it to named(it) } + (new to stringResource(R.string.profile_new)), core.profile, R.drawable.ic_switch_account, core::turn)
             Line(stringResource(R.string.backup), stringResource(R.string.backup_line), R.drawable.ic_upload, { core.go(Page.Backup) })
             Line(stringResource(R.string.words_title), icon = R.drawable.ic_key, onClick = { core.go(Page.Words) })
             Line(stringResource(R.string.change_password), icon = R.drawable.ic_password, onClick = { core.go(Page.Password) })
             Line(stringResource(R.string.farewell), icon = R.drawable.ic_delete, onClick = { core.go(Page.Farewell) }, tint = MaterialTheme.colorScheme.error)
         }
+        Note(stringResource(R.string.profile_alone))
         var paper by remember { mutableStateOf<Paper?>(null) }
         Papers { paper = it }
         paper?.let { if (!core.hidden) Reading(it) { paper = null } }
@@ -584,16 +589,18 @@ fun PasswordPage() {
         busy = true
         // The page may be left before the answer comes, and the person still has to know which password is right now.
         core.scope.launch {
-            val finger = core.finger.on
+            // It takes a while, and another profile with a finger of its own may be open by then.
+            val finger = core.finger
+            val was = finger.on
             val done = core.ask(known) { s, now ->
                 s.changePassword(now, fresh)
                 // The old password lies under the finger.
-                core.finger.forget()
+                finger.forget()
             }
             if (done == null) return@launch run { busy = false }
             fun here() = core.pages.last() == Page.Password && core.visible.value && !core.hidden
             // In one notice: the next one would take the place of the first.
-            val trouble = if (!finger) null else if (screen != null && here()) core.finger.keep(screen, fresh) else R.string.finger_off
+            val trouble = if (!was) null else if (screen != null && here()) finger.keep(screen, fresh) else R.string.finger_off
             busy = false
             core.say(listOfNotNull(R.string.password_changed, trouble).joinToString("\n") { words.getString(it) })
             if (here()) core.back()
@@ -619,11 +626,12 @@ fun DuressPage() {
     val again = secret()
     val on by produceState(false) { value = core.ask { it.hasDuress() } == true }
     fun set(password: String?) = work.run {
+        val finger = core.finger
         core.ask(real.string) { s, now ->
             s.setDuress(now, password)
             // A finger would open the real messages, and forcing someone to touch is easier than to tell the password.
             // Here, because the page may be left before the answer comes.
-            if (password != null) core.finger.forget()
+            if (password != null) finger.forget()
         } ?: return@run
         core.say(words.getString(if (password == null) R.string.duress_removed else R.string.duress_set))
         core.back()

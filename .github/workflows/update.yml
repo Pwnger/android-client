@@ -19,6 +19,8 @@ jobs:
       - run: git submodule update --remote core
       - run: tools/texts.sh
       - run: python3 core/tools/deps.py --take
+        env:
+          GH_TOKEN: ${{ github.token }}
       - id: pack
         run: |
           git diff --quiet || echo new=yes >> "$GITHUB_OUTPUT"

@@ -256,9 +256,13 @@
     <string name="start_over_title">Start over?</string>
     <string name="delete_for_good">Delete for good</string>
     <string name="delete_all_title">Delete everything for good?</string>
-    <string name="delete_all_about">The database, its keys and the earlier databases on this phone are erased. After that even the right password brings nothing back.</string>
+    <string name="delete_all_about">The database of this profile, its keys and the earlier databases are erased from the phone. After that even the right password brings nothing back.</string>
+    <string name="profile_switch">Switch the profile</string>
+    <string name="profile_alone">One profile is open at a time. The others receive nothing meanwhile: messages wait with their senders or in the mailbox.</string>
+    <string name="profile_new">New profile</string>
+    <string name="profile_back">Back to %1$s</string>
     <string name="farewell">Delete the account</string>
-    <string name="farewell_about">The messages, contacts, keys and earlier databases on this phone are erased for good, and the app starts as on the first day. Contacts are not told: for them you are just offline.</string>
+    <string name="farewell_about">The messages, contacts, keys and earlier databases of this profile are erased from the phone for good. Contacts are not told: for them you are just offline.</string>
     <string name="farewell_warning">Only the 24 words bring the identity back, and only a backup brings back the chats.</string>
     <string name="stop">Stop</string>
     <string name="title">Title</string>
@@ -302,7 +306,7 @@
     <string name="duress_again">Duress password again</string>
     <string name="duress_on">On: erases everything instead of opening it</string>
     <string name="duress_off">Off</string>
-    <string name="duress_about">If someone forces you to open the app, give this password instead of the real one. The messages, contacts and identity on this phone are erased for good, and a new empty identity opens as if you had simply logged in. It works wherever the app asks for the password.</string>
+    <string name="duress_about">If someone forces you to open the app, give this password instead of the real one. The messages, contacts and identity of this profile are erased for good, and a new empty identity opens as if you had simply logged in. It works wherever the app asks for the password. Other profiles stay, and the settings show them.</string>
     <string name="duress_warning">The 24 words bring back only the identity, contacts and messages only an earlier backup. Choose a password you will not type by mistake.</string>
     <string name="duress_finger">A fingerprint opens the real messages, so fingerprint entry will be turned off.</string>
     <string name="duress_set">The duress password is set</string>

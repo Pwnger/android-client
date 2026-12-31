@@ -28,15 +28,14 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 
 private const val STORE = "AndroidKeyStore"
-private const val NAME = "finger"
 private const val NONCE = 12
 
 /**
   * The database password, encrypted with a key from the phone's secure hardware. The key never leaves it, works only
-  * after a fingerprint, and adding a new fingerprint to the phone destroys it.
+  * after a fingerprint, and adding a new fingerprint to the phone destroys it. [name] is that of the key and of the file.
  */
-class Finger(private val app: Context) {
-    private val file = File(app.noBackupFilesDir, NAME)
+class Finger(private val app: Context, private val name: String) {
+    private val file = File(app.noBackupFilesDir, name)
 
     /** The password is saved: the fingerprint can be used to sign in. */
     var on by mutableStateOf(file.exists())
@@ -84,7 +83,7 @@ class Finger(private val app: Context) {
         val (cipher, sealed) = try {
             withContext(Dispatchers.IO) {
                 val all = file.readBytes()
-                val key = KeyStore.getInstance(STORE).run { load(null); getKey(NAME, null) } ?: throw InvalidKeyException()
+                val key = KeyStore.getInstance(STORE).run { load(null); getKey(name, null) } ?: throw InvalidKeyException()
                 val open = Cipher.getInstance("AES/GCM/NoPadding")
                 open.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, all.copyOf(NONCE)))
                 open to all.copyOfRange(NONCE, all.size)
@@ -113,7 +112,7 @@ class Finger(private val app: Context) {
         file.delete()
         on = false
         try {
-            KeyStore.getInstance(STORE).run { load(null); deleteEntry(NAME) }
+            KeyStore.getInstance(STORE).run { load(null); deleteEntry(name) }
         } catch (_: GeneralSecurityException) {
             // Without the file this key no longer opens anything.
         }
@@ -127,7 +126,7 @@ class Finger(private val app: Context) {
     }
 
     private fun key(strongBox: Boolean): SecretKey = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, STORE).run {
-        val spec = KeyGenParameterSpec.Builder(NAME, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+        val spec = KeyGenParameterSpec.Builder(name, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
             .setKeySize(256)
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
             .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)

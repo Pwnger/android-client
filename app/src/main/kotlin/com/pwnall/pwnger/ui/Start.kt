@@ -82,9 +82,9 @@ private enum class Way(val title: Int, val about: Int, val go: Int, val other: I
     Restore(R.string.restoring, R.string.restore_about, R.string.restore, R.string.create_identity),
 }
 
-/** Sign-in: a password, a new identity, or an old one by the 24 words. */
+/** Sign-in to a profile: a password, a new identity, or an old one by the 24 words. */
 @Composable
-fun StartPage() {
+fun StartPage(profile: Int) {
     Private()
     val core = core
     val scope = rememberCoroutineScope()
@@ -114,6 +114,7 @@ fun StartPage() {
     val locked = stringResource(R.string.locked_again)
     val welcome = stringResource(R.string.restored)
     val shake = remember { Animatable(0f) }
+    val several = remember { core.profiles.any { it != profile } }
     val problems = mapOf(
         R.string.password_short to stringResource(R.string.password_short),
         R.string.password_differs to stringResource(R.string.password_differs),
@@ -172,6 +173,8 @@ fun StartPage() {
         }, label = "way") {
             Column(Modifier.widthIn(max = 420.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
                 Text(stringResource(it.title), Modifier.semantics { heading() }, textAlign = TextAlign.Center, style = MaterialTheme.typography.displaySmall)
+                // Whose password it is.
+                if (several) Text(named(profile), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
                 Text(stringResource(it.about), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyLarge)
             }
         }
@@ -215,6 +218,9 @@ fun StartPage() {
                     way = Way.Create
                 }
             }
+            core.previous?.let {
+                if (last) Quiet(stringResource(R.string.profile_back, named(it)), Modifier.align(Alignment.CenterHorizontally), core::turnBack)
+            }
         }
     } }
     val first = way == Way.Create
@@ -223,14 +229,14 @@ fun StartPage() {
         if (first && core.me.step > 0) {
             // All the way back: nobody would look for a password there.
             if (--core.me.step == 0) wipe()
-        } else {
+        } else if (core.previous != null && (way == Way.Unlock || first && !core.exists)) core.turnBack() else {
             wipe()
             if (core.exists) core.stay() else core.me.step = 0
             // Whoever wanted to start over may still remember the password.
             way = if (core.exists) Way.Unlock else Way.Create
         }
     }
-    val back = ::leave.takeIf { !busy && if (first) core.me.step > 0 || core.exists else way == Way.Restore }
+    val back = ::leave.takeIf { !busy && if (first) core.me.step > 0 || core.exists || core.previous != null else way == Way.Restore || core.previous != null }
     BackHandler(back != null, ::leave)
     Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
         // The last quarter is the password and then the words.

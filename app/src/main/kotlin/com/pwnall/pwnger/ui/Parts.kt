@@ -436,6 +436,8 @@ fun <T> Choose(title: String, choices: List<Pair<T, String>>, now: T, @DrawableR
     }
 }
 
+fun named(profile: Int) = "Profile$profile"
+
 /** Of more than [most] characters nothing is taken but what does not fit of the words just typed or pasted. */
 @Composable
 fun Field(

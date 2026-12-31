@@ -1,5 +1,6 @@
 package com.pwnall.pwnger
 
+import android.security.keystore.KeyGenParameterSpec
 import java.io.InputStream
 import java.io.OutputStream
 import java.security.Key
@@ -38,11 +39,16 @@ object Vault {
     class Forge : KeyGeneratorSpi() {
         override fun engineInit(random: SecureRandom?) = Unit
         override fun engineInit(size: Int, random: SecureRandom?) = Unit
-        override fun engineInit(spec: AlgorithmParameterSpec?, random: SecureRandom?) = Unit
+        private var name = ""
+
+        override fun engineInit(spec: AlgorithmParameterSpec?, random: SecureRandom?) {
+            name = (spec as KeyGenParameterSpec).keystoreAlias
+        }
+
         override fun engineGenerateKey(): SecretKey {
             check(!empty) { "no fingerprints" }
             val real = Security.getProviders("KeyGenerator.AES").first { it.name != "AndroidKeyStore" }
-            return KeyGenerator.getInstance("AES", real).run { init(256); generateKey() }.also { keys["finger"] = it }
+            return KeyGenerator.getInstance("AES", real).run { init(256); generateKey() }.also { keys[name] = it }
         }
     }
 

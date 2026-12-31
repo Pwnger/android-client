@@ -152,8 +152,11 @@ class Shared(val text: String?, val files: List<Uri>, val type: String?) {
     var given = false
 }
 
-/** Device settings. Stored unencrypted: there is nothing personal here. */
-class Settings(app: Context) {
+/**
+ * Device settings. Stored unencrypted: there is nothing personal here. The two ways of the exchange nearby belong to a profile,
+ * [of] is its ending: what they turn on is written in its database.
+ */
+class Settings(app: Context, of: String = "") {
     private val file = app.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
     /**
@@ -174,10 +177,10 @@ class Settings(app: Context) {
     var noShots by Kept("noShots", true)
 
     /** The exchange nearby has two ways, and each of them turns it on: Bluetooth is one. */
-    var bluetooth by Kept("bluetooth", false)
+    var bluetooth by Kept("bluetooth$of", false)
 
     /** The other: phones gather in groups over Wi-Fi, see [wander]. */
-    var wander by Kept("wander", false)
+    var wander by Kept("wander$of", false)
 
     /** What this phone does in that network, see [Role]. */
     var role by Kept("role", 0)
@@ -190,6 +193,9 @@ class Settings(app: Context) {
 
     /** The permissions for notifications and work during sleep have been asked for already. */
     var asked by Kept("asked", false)
+
+    /** The profile that was opened last. */
+    var profile by Kept("profile", 1)
 
     private inner class Kept<T : Any>(private val key: String, start: T) : ReadWriteProperty<Any, T> {
         @Suppress("UNCHECKED_CAST")
@@ -216,13 +222,36 @@ private const val EVERY = 0L
 /** The stories have changed, or who sees them. */
 const val TALES = -1L
 
+private const val PROFILES = 9999
+
+private fun suffix(profile: Int) = if (profile == 1) "" else "$profile"
+
+private fun place(profile: Int) = "messages" + suffix(profile)
+
 /** The open database and what the screens see of it. All heavy work runs off the UI thread. */
 class Core(private val app: Application) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    val settings = Settings(app)
-    val finger = Finger(app)
+    /**
+     * The accounts on this phone. Each has a database, a password and a fingerprint of its own, and nothing connects them but
+     * the folder they lie in. One is open at a time, and the others receive nothing meanwhile.
+     */
+    val profiles get() = app.noBackupFilesDir.list().orEmpty().mapNotNull { file ->
+        if (file == place(1)) 1 else file.removePrefix(place(1)).toIntOrNull()?.takeIf { it in 2..PROFILES && place(it) == file }
+    }.sorted()
+
+    /** Whose database is open or being entered. The one opened last may have been deleted. */
+    var profile by mutableIntStateOf(profiles.let { all -> Settings(app).profile.takeIf { it in all } ?: all.firstOrNull() ?: 1 })
+        private set
+
+    /** The one that was left for this one, until this one is opened: its password may turn out to be forgotten. */
+    var previous by mutableStateOf<Int?>(null)
+        private set
+    var finger by mutableStateOf(Finger(app, "finger" + suffix(profile)))
+        private set
+    var settings by mutableStateOf(Settings(app, suffix(profile)))
+        private set
     val studio = Studio(app, this)
-    private val db = File(app.noBackupFilesDir, "messages")
+    private val db get() = File(app.noBackupFilesDir, place(profile))
 
     /** Where backups pass through. What a killed app has left there goes at the next start. */
     private val copies = File(app.cacheDir, "copies").also { it.deleteRecursively() }
@@ -336,6 +365,30 @@ class Core(private val app: Application) {
     var me = Me()
         private set
 
+    /** Closes this account and stands before the door of another one. There is no choice at the door itself. */
+    fun turn(to: Int) {
+        val from = profile
+        if (session.value == null || to == from) return
+        lock()
+        move(to)
+        previous = from
+    }
+
+    /** Back to the door of the one that was left. */
+    fun turnBack() {
+        if (!entering) previous?.let(::move)
+    }
+
+    private fun move(to: Int) {
+        profile = to
+        previous = null
+        finger = Finger(app, "finger" + suffix(to))
+        settings = Settings(app, suffix(to))
+        me = Me()
+        // It was about a chat of the other one.
+        called = null
+    }
+
     /** Whoever wanted to start over has gone back to the messages that are there. */
     fun stay() {
         me = Me()
@@ -376,7 +429,7 @@ class Core(private val app: Application) {
         val done = withContext(Dispatchers.IO) { runCatching { eraseDatabase(db.path) } }
         entering = false
         me = Me()
-        done.onFailure(::trouble)
+        done.onFailure(::trouble).onSuccess { move(previous?.takeIf { it in profiles } ?: profiles.firstOrNull() ?: 1) }
     }.await()
 
     private fun restore(password: String, words: String, copy: Uri): Session {
@@ -423,6 +476,8 @@ class Core(private val app: Application) {
         seen = emptyMap()
         val since = changes.value
         session.value = new
+        settings.profile = profile
+        previous = null
         new.listen(object : Listener {
             override fun changed(what: Change) {
                 // How many letters wait changes with every letter and with a hidden chat too.
@@ -789,12 +844,13 @@ class Core(private val app: Application) {
 
     /** The same with a [password] just typed. If it is that of duress, the app goes on with it as after a login. */
     suspend fun <T : Any> ask(password: String, work: (Session, String) -> T?): T? {
-        return ask {
+        val own = finger
+        return ask { s ->
             try {
-                work(it, password)
+                work(s, password)
             } catch (_: Trouble.Erased) {
                 // The page that has asked goes with the old database or has gone already: the rest does not depend on it.
-                null.also { scope.launch { again(password) } }
+                null.also { scope.launch { if (session.value === s) again(password) else own.forget() } }
             }
         }
     }

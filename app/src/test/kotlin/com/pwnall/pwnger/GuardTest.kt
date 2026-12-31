@@ -47,6 +47,75 @@ class GuardTest : Stage() {
     }
 
     @Test
+    fun `every profile has a password and a finger of its own`() {
+        val second = "пароль второго"
+        fun files() = app.noBackupFilesDir.list().orEmpty().filter { it.startsWith("messages2") || it == "finger2" }
+        enter()
+        meet("Борис")
+        settings()
+        enable()
+        finger()
+        until("fingerprint on") { core.finger.on.takeIf { it } }
+        tap("Сменить профиль")
+        see("Новый профиль")
+        shot("profiles")
+        tap("Новый профиль")
+        see("Разговор без посредников")
+        assertFalse(core.finger.on)
+        // Thought better of it: the first one asks for its finger at once.
+        back()
+        finger()
+        see("Борис")
+        assertEquals(1, core.profile)
+        // The exchange nearby is on only here, and stays so while another profile is open.
+        core.settings.bluetooth = true
+        core.session.value!!.setOffline(true)
+
+        settings()
+        tap("Сменить профиль")
+        tap("Новый профиль")
+        see("Разговор без посредников")
+        enter(second)
+        assertEquals(2, core.settings.profile)
+        assertFalse(core.settings.bluetooth)
+        settings()
+        enable(second)
+        finger()
+        until("fingerprint on") { core.finger.on.takeIf { it } }
+        assertTrue(Vault.keys.keys.containsAll(listOf("finger", "finger2")))
+        tap("Сменить профиль")
+        tap("Profile1")
+        finger(false)
+        see("Profile1")
+        shot("profile-door")
+        type("Пароль", second)
+        tap("Открыть")
+        see("Неверный пароль")
+        tap("Вернуться в Profile2")
+        finger()
+        see("Пока никого")
+
+        // Behind a locked door there is no choice, and what is deleted there takes nothing of the other one with it.
+        core.lockByHand()
+        see("Profile2")
+        gone("Вернуться в")
+        gone("Сменить профиль")
+        tap("Забыли пароль?")
+        tap("Удалить безвозвратно")
+        see("Удалить всё безвозвратно?")
+        tap("Удалить безвозвратно")
+        until("the other profile") { (core.profile == 1).takeIf { it } }
+        assertEquals(emptyList<String>(), files())
+        assertFalse("finger2" in Vault.keys)
+        see("С возвращением")
+        type("Пароль", PASSWORD)
+        tap("Открыть")
+        see("Борис")
+        until("the exchange nearby is on") { core.status.value?.offline?.takeIf { it } }
+        assertTrue(core.settings.bluetooth)
+    }
+
+    @Test
     fun `fingerprint login`() {
         enter()
         settings()

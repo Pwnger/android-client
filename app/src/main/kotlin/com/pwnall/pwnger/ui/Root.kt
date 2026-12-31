@@ -192,7 +192,7 @@ fun Root() {
     val real = LocalClipboard.current as AndroidClipboard
     CompositionLocalProvider(LocalClipboard provides remember(real) { Guarded(real, core) }) {
         Unlearned {
-            Gate(session != null)
+            Gate(core.profile.takeIf { session == null })
             if (core.hidden) Curtain()
         }
     }
@@ -203,15 +203,15 @@ fun Root() {
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-private fun Gate(unlocked: Boolean) {
+private fun Gate(shut: Int?) {
     Surface(Modifier.fillMaxSize()) {
         SharedTransitionLayout {
-            AnimatedContent(unlocked, transitionSpec = {
+            AnimatedContent(shut, transitionSpec = {
                 // Nothing of the messages fades away over the entrance: the screen may be off until somebody else turns it on.
-                fadeIn(spring(1f, 200f)) togetherWith if (targetState) fadeOut(spring(1f, 400f)) else ExitTransition.None
-            }, label = "gate") { open ->
+                fadeIn(spring(1f, 200f)) togetherWith if (targetState == null) fadeOut(spring(1f, 400f)) else ExitTransition.None
+            }, label = "gate") { profile ->
                 CompositionLocalProvider(LocalShared provides this@SharedTransitionLayout, LocalGate provides this) {
-                    if (open) Pages() else StartPage()
+                    if (profile == null) Pages() else StartPage(profile)
                 }
             }
         }
