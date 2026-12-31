@@ -157,6 +157,7 @@ fun StartPage(profile: Int) {
     }
 
     // Whoever is restoring another identity must not land in this one.
+    val finger = fingerOffered(busy)
     val byFinger = byFinger(core::say, way == Way.Unlock) { bytes ->
         val password = String(bytes)
         scope.launch { core.unlock(password).onSuccess { opened() }.onFailure { e -> trouble = e.message.orEmpty() } }
@@ -202,7 +203,7 @@ fun StartPage(profile: Int) {
                 Note(trouble, Modifier.semantics { liveRegion = LiveRegionMode.Assertive }, MaterialTheme.colorScheme.error)
             }
             Main(stringResource(way.go), Modifier.fillMaxWidth().padding(top = 8.dp), busy = busy, onClick = ::submit)
-            Appear(last && core.finger.on) { Second(stringResource(R.string.finger_go), Modifier.fillMaxWidth(), R.drawable.ic_fingerprint, !busy, byFinger) }
+            Appear(last && finger) { Second(stringResource(R.string.finger_go), Modifier.fillMaxWidth(), R.drawable.ic_fingerprint, !busy, byFinger) }
             Appear(way == Way.Restore) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Note(stringResource(R.string.agree_restoring))
@@ -319,6 +320,7 @@ fun Curtain() {
     var typing by remember { mutableStateOf(false) }
     var trouble by remember { mutableStateOf("") }
     val open = byFinger({ trouble = it }) { core.uncover() }
+    val finger = fingerOffered(work.busy)
     fun enter() = work.run { trouble = core.uncover(password.string).orEmpty() }
     Dialog({ screen?.moveTaskToBack(true) }, DialogProperties(dismissOnClickOutside = false, usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(Modifier.fillMaxSize()) {
@@ -328,8 +330,8 @@ fun Curtain() {
             ) {
                 Emblem(Mood.Resting, Modifier.size(168.dp))
                 Column(Modifier.widthIn(max = 420.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
-                    if (core.finger.on) Main(stringResource(R.string.finger_go), Modifier.fillMaxWidth(), onClick = open)
-                    if (core.finger.on && !typing) Quiet(stringResource(R.string.by_password)) { typing = true } else {
+                    if (finger) Main(stringResource(R.string.finger_go), Modifier.fillMaxWidth(), onClick = open)
+                    if (finger && !typing) Quiet(stringResource(R.string.by_password)) { typing = true } else {
                         Secret(password, stringResource(R.string.password), done = ::enter)
                         Appear(trouble.isNotEmpty()) { Note(trouble, Modifier.semantics { liveRegion = LiveRegionMode.Assertive }, MaterialTheme.colorScheme.error) }
                         Main(stringResource(R.string.unlock), Modifier.fillMaxWidth(), password.text.isNotEmpty(), work.busy, ::enter)
@@ -338,6 +340,17 @@ fun Curtain() {
             }
         }
     }
+}
+
+/** Under duress the finger is forgotten while the messages open, and the page must not show that before it is gone. */
+@Composable
+private fun fingerOffered(busy: Boolean): Boolean {
+    val core = core
+    var offered by remember { mutableStateOf(core.finger.on) }
+    LaunchedEffect(core.finger.on, busy) {
+        if (!busy && (core.session.value == null || core.hidden)) offered = core.finger.on
+    }
+    return offered
 }
 
 @Composable

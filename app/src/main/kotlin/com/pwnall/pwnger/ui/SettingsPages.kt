@@ -141,8 +141,10 @@ fun NetworkPage() {
         val new = net ?: return
         val old = kept
         kept = new
+        // It may have to wait, and another profile may be open by then.
+        val own = core.session.value
         core.scope.launch {
-            val lacking = core.networking.withLock { core.ask { it.setNetwork(new) } }
+            val lacking = core.networking.withLock { core.ask { if (it === own) it.setNetwork(new) else null } }
             if (lacking == null) {
                 if (kept === new) kept = old
                 return@launch
@@ -209,12 +211,13 @@ fun NearbyPage() {
     val bluetooth = rememberErrand(ActivityResultContracts.StartActivityForResult()) { wifi() }
     val on = status?.offline == true
     fun turn() {
+        val own = core.settings
         core.tell {
             // Two quick taps are written side by side: whoever is last writes what the switches say by then.
             do {
-                val want = core.settings.bluetooth || core.settings.wander
+                val want = own.bluetooth || own.wander
                 it.setOffline(want)
-            } while (want != (core.settings.bluetooth || core.settings.wander))
+            } while (want != (own.bluetooth || own.wander))
         }
     }
     val begin = {

@@ -138,6 +138,9 @@ class WelcomeTest : Stage() {
         see("Разговор без посредников")
         assertEquals(emptyList<String>(), left())
         assertNull(core.session.value)
+        // The way of the exchange nearby and the number of the profile go too.
+        val told = app.getSharedPreferences("settings", 0).all.keys
+        assertTrue("$told", told.none { it in listOf("bluetooth", "wander", "profile") })
 
         // The password is forgotten, and what lies behind it is not needed.
         enter()

@@ -8,6 +8,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.lifecycle.Lifecycle
 import java.io.File
 import java.time.Duration
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -340,7 +342,7 @@ class GuardTest : Stage() {
         set(PASSWORD, "другой пароль")
         see("Пароль под принуждением задан")
         assertFalse(core.finger.on)
-        see("Включён: вместо входа всё стирает")
+        see("Включён: вместо входа стирает этот профиль")
         // The fingerprint can be turned back on, but with a warning.
         tap("Открывать отпечатком")
         see("Приложить палец заставить проще")
@@ -393,9 +395,14 @@ class GuardTest : Stage() {
         meet("Глеб")
         core.settings.askAfter = 0
         away()
+        // The page of the entrance in between would tell it from the ordinary password.
+        var bare = false
+        val eye = core.scope.launch(Dispatchers.Main) { core.session.collect { if (it == null && !core.hidden) bare = true } }
         type("Пароль", "пятый пароль")
         tap("Открыть")
         see("Пока никого")
+        eye.cancel()
+        assertFalse(bare)
         assertFalse(core.hidden)
         assertTrue(core.talks.value!!.isEmpty())
     }

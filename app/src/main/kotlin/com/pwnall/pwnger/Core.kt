@@ -156,7 +156,7 @@ class Shared(val text: String?, val files: List<Uri>, val type: String?) {
  * Device settings. Stored unencrypted: there is nothing personal here. The two ways of the exchange nearby belong to a profile,
  * [of] is its ending: what they turn on is written in its database.
  */
-class Settings(app: Context, of: String = "") {
+class Settings(app: Context, private val of: String = "") {
     private val file = app.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
     /**
@@ -196,6 +196,13 @@ class Settings(app: Context, of: String = "") {
 
     /** The profile that was opened last. */
     var profile by Kept("profile", 1)
+
+    /** The profile of these settings, [number], is erased, and nothing here tells that it was there. */
+    fun forget(number: Int) = file.edit {
+        remove("bluetooth$of")
+        remove("wander$of")
+        if (profile == number) remove("profile")
+    }
 
     private inner class Kept<T : Any>(private val key: String, start: T) : ReadWriteProperty<Any, T> {
         @Suppress("UNCHECKED_CAST")
@@ -429,7 +436,10 @@ class Core(private val app: Application) {
         val done = withContext(Dispatchers.IO) { runCatching { eraseDatabase(db.path) } }
         entering = false
         me = Me()
-        done.onFailure(::trouble).onSuccess { move(previous?.takeIf { it in profiles } ?: profiles.firstOrNull() ?: 1) }
+        done.onFailure(::trouble).onSuccess {
+            settings.forget(profile)
+            move(previous?.takeIf { it in profiles } ?: profiles.firstOrNull() ?: 1)
+        }
     }.await()
 
     private fun restore(password: String, words: String, copy: Uri): Session {
@@ -557,7 +567,8 @@ class Core(private val app: Application) {
             // Minimized while the database was opening. Without the service Android would cut the connection anyway.
             return lock()
         }
-        if (!visible.value) leave()
+        // Under the cover nothing is visible either, but the person is here.
+        if (!present) leave()
     }
 
     /** The person wants to be logged out together with the screen, and it is off. */
@@ -680,8 +691,21 @@ class Core(private val app: Application) {
     /** That was the password of duress and the old database is gone. The new one opens at once, as after any login. */
     private suspend fun again(password: String): String? {
         finger.forget()
+        val covered = hidden
         lock()
-        return unlock(password).exceptionOrNull()?.message
+        // As with the ordinary password, the cover stays until it opens: the page of the entrance would tell the difference.
+        if (covered) {
+            hidden = true
+            visible.value = false
+        }
+        val trouble = unlock(password).exceptionOrNull()?.message
+        if (covered) {
+            if (session.value != null) uncover() else {
+                hidden = false
+                visible.value = present
+            }
+        }
+        return trouble
     }
 
     /** Network settings are read and written one after the other, whichever page asks: the last choice stays. */

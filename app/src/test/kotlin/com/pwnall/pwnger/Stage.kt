@@ -151,10 +151,13 @@ abstract class Stage {
     /** What still slides into its place, a touch misses, and a list that still scrolls is only stopped by it. */
     private fun still(node: SemanticsNodeInteraction) {
         var was = node.fetchSemanticsNode().boundsInRoot
+        // Once is not enough: on a slow machine it may not have started moving yet.
+        var calm = 0
         repeat(100) {
             screen.mainClock.advanceTimeBy(50)
             val now = node.fetchSemanticsNode().boundsInRoot
-            if (now == was) return
+            calm = if (now == was) calm + 1 else 0
+            if (calm == 4) return
             was = now
         }
     }
