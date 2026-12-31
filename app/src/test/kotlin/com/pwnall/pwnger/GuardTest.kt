@@ -4,6 +4,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.hardware.biometrics.BiometricPrompt
 import android.app.NotificationManager
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.lifecycle.Lifecycle
 import java.io.File
@@ -396,10 +397,22 @@ class GuardTest : Stage() {
         core.settings.askAfter = 0
         away()
         // The page of the entrance in between would tell it from the ordinary password.
+        val old = core.session.value
         var bare = false
         val eye = core.scope.launch(Dispatchers.Main) { core.session.collect { if (it == null && !core.hidden) bare = true } }
         type("Пароль", "пятый пароль")
+        // Frame by frame: that page must not even fade away over the chats.
+        screen.mainClock.autoAdvance = false
         tap("Открыть")
+        until("the chats") {
+            screen.mainClock.advanceTimeByFrame()
+            core.session.value?.takeIf { !core.hidden && it !== old }
+        }
+        repeat(5) {
+            screen.mainClock.advanceTimeByFrame()
+            assertTrue(screen.onAllNodes(hasText("С возвращением")).fetchSemanticsNodes().isEmpty())
+        }
+        screen.mainClock.autoAdvance = true
         see("Пока никого")
         eye.cancel()
         assertFalse(bare)

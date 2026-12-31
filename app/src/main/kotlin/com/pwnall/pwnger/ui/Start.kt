@@ -330,7 +330,7 @@ fun Curtain() {
             ) {
                 Emblem(Mood.Resting, Modifier.size(168.dp))
                 Column(Modifier.widthIn(max = 420.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
-                    if (finger) Main(stringResource(R.string.finger_go), Modifier.fillMaxWidth(), onClick = open)
+                    if (finger) Main(stringResource(R.string.finger_go), Modifier.fillMaxWidth(), !work.busy, onClick = open)
                     if (finger && !typing) Quiet(stringResource(R.string.by_password)) { typing = true } else {
                         Secret(password, stringResource(R.string.password), done = ::enter)
                         Appear(trouble.isNotEmpty()) { Note(trouble, Modifier.semantics { liveRegion = LiveRegionMode.Assertive }, MaterialTheme.colorScheme.error) }
@@ -347,7 +347,8 @@ fun Curtain() {
 private fun fingerOffered(busy: Boolean): Boolean {
     val core = core
     var offered by remember { mutableStateOf(core.finger.on) }
-    LaunchedEffect(core.finger.on, busy) {
+    val shut = core.session.collectAsStateWithLifecycle().value == null
+    LaunchedEffect(core.finger.on, busy, shut) {
         if (!busy && (core.session.value == null || core.hidden)) offered = core.finger.on
     }
     return offered

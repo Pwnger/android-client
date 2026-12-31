@@ -192,7 +192,8 @@ fun Root() {
     val real = LocalClipboard.current as AndroidClipboard
     CompositionLocalProvider(LocalClipboard provides remember(real) { Guarded(real, core) }) {
         Unlearned {
-            Gate(core.profile.takeIf { session == null })
+            // Under the cover the page of the entrance must not appear: it would still be fading away when the cover is lifted.
+            Gate(core.profile.takeIf { session == null && !core.hidden })
             if (core.hidden) Curtain()
         }
     }
