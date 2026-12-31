@@ -21,7 +21,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.MaterialTheme
@@ -51,6 +51,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import com.pwnall.pwnger.Oversize
 import com.pwnall.pwnger.PACK
 import com.pwnall.pwnger.R
 import com.pwnall.pwnger.Shared
@@ -67,6 +68,7 @@ import uniffi.msgr.Address
 import uniffi.msgr.Content
 import uniffi.msgr.Letter
 import uniffi.msgr.Source
+import uniffi.msgr.StickerFit
 import uniffi.msgr.StickerPack
 import uniffi.msgr.StickerPlace
 import uniffi.msgr.StickerSet
@@ -79,47 +81,67 @@ private sealed interface Shown {
     val set: StickerSet
 
     data class Head(override val set: StickerSet) : Shown
-    data class One(override val set: StickerSet, val number: Int) : Shown
+    data class One(override val set: StickerSet, val fit: StickerFit) : Shown
 }
+
+/** What a set is known by on the screen. It outlives the process. */
+private val Source.mark
+    get() = when (this) {
+        is Source.Ours -> "o$set"
+        is Source.Kept -> "k$id"
+        Source.Mine -> "m"
+    }
+
+private val StickerSet.called @Composable get() = if (source == Source.Mine) stringResource(R.string.my_stickers) else name
 
 /** All the stickers, set by set: ours and those the person has added. */
 @Composable
 fun Stickers(modifier: Modifier, send: (StickerPlace) -> Unit) {
     val core = core
     val sets by produceState(emptyList<StickerSet>(), core.sets) { core.ask { it.stickerSets() }?.let { value = it } }
-    val lines = remember(sets) { sets.flatMap { set -> listOf(Shown.Head(set)) + set.stickers.indices.map { Shown.One(set, it) } } }
+    val lines = remember(sets) { sets.flatMap { set -> listOf(Shown.Head(set)) + set.stickers.map { Shown.One(set, it) } } }
     val grid = rememberLazyGridState()
     val scope = rememberCoroutineScope()
     var making by rememberSaveable { mutableStateOf(false) }
+    var removing by remember { mutableStateOf<StickerPlace?>(null) }
     val now by remember(lines) { derivedStateOf { lines.getOrNull(grid.firstVisibleItemIndex)?.set } }
     val add = rememberErrand(ActivityResultContracts.OpenDocument()) { file -> if (file != null) core.go(Page.Pack(file = file)) }
     Column(modifier) {
         LazyVerticalGrid(GridCells.Adaptive(SMALL + 12.dp), Modifier.weight(1f).padding(horizontal = 8.dp), grid, horizontalArrangement = Arrangement.SpaceEvenly) {
             // A key has to outlive the process, and only a text is sure to.
-            items(lines, { "${it.set.source} ${(it as? Shown.One)?.number}" }, { if (it is Shown.Head) GridItemSpan(maxLineSpan) else GridItemSpan(1) }, { it::class }) { line ->
+            items(lines, { "${it.set.source.mark} ${(it as? Shown.One)?.fit?.place?.number}" }, { if (it is Shown.Head) GridItemSpan(maxLineSpan) else GridItemSpan(1) }, { it::class }) { line ->
                 when (line) {
                     is Shown.Head -> Head(line.set)
                     is Shown.One -> Box(Modifier.fillMaxWidth(), Alignment.Center) {
-                        val at = remember(line) { StickerPlace(line.set.source, line.number) }
-                        Pick(at, line.set.stickers[line.number].spoken, SMALL, 0, { send(at) }) { core.ask { it.stickerAt(at) } }
+                        val at = line.fit.place
+                        Pick(at, line.fit.about.spoken, SMALL, 0, { send(at) }, { removing = at }.takeIf { at.source == Source.Mine }) { core.ask { it.stickerAt(at) } }
                     }
                 }
             }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             LazyRow(Modifier.weight(1f)) {
-                itemsIndexed(sets, { _, set -> set.source.toString() }) { _, set ->
+                items(sets, { it.source.mark }) { set ->
                     val back by animateColorAsState(if (now === set) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent, label = "set")
-                    val at = remember(set) { StickerPlace(set.source, 0) }
+                    val at = set.stickers.first().place
+                    val name = set.called
                     Box(
                         Modifier.clip(RoundedCornerShape(14.dp)).background(back)
                             .clickable(role = Role.Tab) { scope.launch { grid.scrollToItem(lines.indexOfFirst { it.set === set }) } }
-                            .semantics { contentDescription = set.name }.padding(6.dp),
+                            .semantics { contentDescription = name }.padding(6.dp),
                     ) { Sticker(at, DpSize(36.dp, 36.dp), remember { Play(0) }) { core.ask { it.stickerAt(at) } } }
                 }
             }
             Tap(R.drawable.ic_add, stringResource(R.string.add_pack)) { add.launch(arrayOf("*/*")) }
             Tap(R.drawable.ic_draw, stringResource(R.string.make_pack)) { making = true }
+        }
+    }
+    removing?.let { at ->
+        Sure(stringResource(R.string.sticker_remove_sure), stringResource(R.string.pack_remove_about), stringResource(R.string.remove), { removing = null }) {
+            scope.launch {
+                core.ask { it.removeSticker(at.number) }
+                core.sets++
+            }
         }
     }
     if (making) Leaving(remember { Address(0, 0, stickerMaker(), null, false) }) { making = false }
@@ -132,7 +154,7 @@ private fun Head(set: StickerSet) {
     val kept = set.source as? Source.Kept
     val open = if (kept == null) Modifier else Modifier.clip(RoundedCornerShape(12.dp)).clickable { core.go(Page.Pack(kept.id)) }
     Row(open.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp).semantics { heading() }, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-        Text(set.name, Modifier.weight(1f), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
+        Text(set.called, Modifier.weight(1f), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
         if (kept != null) Glyph(R.drawable.ic_settings, Modifier.size(18.dp), stringResource(R.string.pack_open), MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -145,11 +167,11 @@ fun PackLetter(m: Letter, set: Content.Pack, chat: Long, hold: () -> Unit) {
         val open = { if (set.ready) core.go(Page.Pack(chat = chat, seq = m.seq)) }
         Row(Modifier.combinedClickable(onLongClickLabel = stringResource(R.string.actions), onLongClick = hold, onClick = open).padding(12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             // Somebody's picture may show anything: it waits until the set is opened.
-            if (set.ready && !core.settings.blur) Sticker(set.blob, DpSize(56.dp, 56.dp), remember(m.seq) { Play(1) }) { core.ask { it.setIn(chat, m.seq).open(0) } }
+            if (set.ready && (m.outgoing || !core.settings.blur)) Sticker(set.blob, DpSize(56.dp, 56.dp), remember(m.seq) { Play(1) }) { core.ask { s -> s.setIn(chat, m.seq).use { it.open(0) } } }
             else Glyph(R.drawable.ic_mood, Modifier.background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(16.dp)).padding(16.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
             Column(Modifier.weight(1f, false)) {
                 Text(set.name, style = MaterialTheme.typography.titleMedium)
-                Text(pluralStringResource(R.plurals.stickers, set.count, set.count), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                Text(pluralStringResource(R.plurals.sticker_count, set.count, set.count), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
         }
         if (!set.ready || m.percent != null) Moving(m, chat, 0)
@@ -165,12 +187,15 @@ fun PackPage(page: Page.Pack) {
     val words = LocalResources.current
     val scope = rememberCoroutineScope()
     var wrong by remember { mutableStateOf<String?>(null) }
+    page.chat?.let { WhileHere(page, it, page.seq) }
     val pack by produceState<StickerPack?>(null, page) {
         value = when {
             page.file == null -> core.ask { s -> page.kept?.let(s::keptSet) ?: page.chat?.let { s.setIn(it, page.seq) } }
             else -> withContext(Dispatchers.IO) {
                 try {
-                    openPack(files.about(page.file).name, readFile(files, page.file))
+                    // No set is that large, and the core says so.
+                    val raw = try { readFile(files, page.file) } catch (_: Oversize) { ByteArray(0) }
+                    openPack(files.about(page.file).name, raw)
                 } catch (e: Trouble) {
                     null.also { wrong = e.message }
                 } catch (_: IOException) {
@@ -205,7 +230,7 @@ fun PackPage(page: Page.Pack) {
         wrong?.let { return@Sheet Wrong(it) }
         if (now == null) return@Sheet Waiting()
         val all = remember(now) { now.stickers() }
-        Text(pluralStringResource(R.plurals.stickers, all.size, all.size), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+        Text(pluralStringResource(R.plurals.sticker_count, all.size, all.size), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly, Arrangement.spacedBy(4.dp)) {
             all.forEachIndexed { i, sticker ->
                 Column(Modifier.padding(4.dp).widthIn(max = 104.dp), horizontalAlignment = Alignment.CenterHorizontally) {

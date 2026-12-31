@@ -1,7 +1,13 @@
 package com.pwnall.pwnger
 
 import android.net.Uri
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.performTouchInput
 import com.pwnall.pwnger.ui.Page
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -15,6 +21,7 @@ import uniffi.msgr.Listed
 import uniffi.msgr.Session
 import uniffi.msgr.Source
 import uniffi.msgr.StickerAbout
+import uniffi.msgr.StickerPlace
 import uniffi.msgr.allSmiles
 import uniffi.msgr.openPack
 
@@ -66,14 +73,14 @@ class SmileTest : Stage() {
         val fit = session.matchingStickers("😍").first()
         tap(fit.about.spoken)
         val got = friend.hears(me) { it.content is Content.Sticker }.content as Content.Sticker
-        assertEquals(fit.place.source to fit.place.number, Source.Ours(got.set) to got.number)
+        assertEquals(fit.place.source to fit.place.number, Source.Ours(got.set) to got.number.toLong())
         until("empty field") { screen.onAllNodes(hasText("😍")).fetchSemanticsNodes().isEmpty().takeIf { it } }
 
         tap("Клавиатура")
         hold("Смайлики")
         see("Little devil")
         shot("stickers")
-        tap(session.stickerSets()[0].stickers[1].spoken)
+        tap(session.stickerSets()[0].stickers[1].about.spoken)
         friend.hears(me) { (it.content as? Content.Sticker)?.run { set == 0 && number == 1 } == true }
 
         choose("Стикер из картинки")
@@ -86,6 +93,57 @@ class SmileTest : Stage() {
         see("Фото повреждено")
         tap("Отмена")
     }
+
+    @Test
+    fun `a sticker from a letter becomes one's own`() {
+        enter()
+        val (friend, me) = meet("Борис")
+        core.settings.blur = true
+        // One of the program is only looked at, but its menu opens as that of any letter.
+        friend.sendSticker(me, null, StickerPlace(Source.Ours(0), 0))
+        hold("Стикер: ")
+        see("Удалить у меня")
+        tap("❤️")
+        val raw = png(sunset(160, 120))
+        friend.sendOwnSticker(me, null, ByteBuffer.allocateDirect(raw.size).put(raw).apply { flip() })
+        until("the picture") { session.messages(chat, 1).single().takeIf { (it.content as? Content.OwnSticker)?.ready == true } }
+        // The first tap only uncovers it.
+        tap("Открыть")
+        shot("sticker-uncovered")
+        gone("Добавить стикер к своим?")
+        tap("Добавить к моим стикерам")
+        see("Добавить стикер к своим?")
+        shot("sticker-keep")
+        tap("Добавить")
+        see("Стикер среди ваших")
+        val mine = session.stickerSets().first()
+        assertEquals(Source.Mine to 1, mine.source to mine.stickers.size)
+        // It is asked about only once.
+        gone("Стикер среди ваших")
+        tap("Добавить к моим стикерам")
+        gone("Добавить стикер к своим?")
+
+        // What one sends oneself is never under the fog.
+        session.sendSticker(chat, null, mine.stickers.first().place)
+        friend.hears(me) { (it.content as? Content.OwnSticker)?.ready == true }
+        until("both on the screen") { screen.onAllNodes(hasContentDescription("Стикер")).fetchSemanticsNodes().takeIf { it.size == 2 } }
+        assertTrue(screen.onAllNodes(hasClickLabel("Открыть")).fetchSemanticsNodes().isEmpty())
+        // Nothing is asked about it either.
+        assertEquals(1, screen.onAllNodes(hasClickLabel("Добавить к моим стикерам")).fetchSemanticsNodes().size)
+
+        hold("Смайлики")
+        see("Мои стикеры")
+        shot("my-stickers")
+        screen.onNode(hasLongClickLabel("Убрать")).performTouchInput { longClick() }
+        see("Убрать стикер?")
+        tap("Убрать")
+        until("removed") { (session.stickerSets().size == 6).takeIf { it } }
+        gone("Мои стикеры")
+    }
+
+    private fun hasClickLabel(text: String) = SemanticsMatcher("a tap does «$text»") { it.config.getOrNull(SemanticsActions.OnClick)?.label == text }
+
+    private fun hasLongClickLabel(text: String) = SemanticsMatcher("holding does «$text»") { it.config.getOrNull(SemanticsActions.OnLongClick)?.label == text }
 
     @Test
     fun `sets of stickers go from hand to hand`() {

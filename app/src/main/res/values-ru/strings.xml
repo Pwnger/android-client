@@ -648,7 +648,13 @@
     <string name="pack_full_about">Цифры посчитаны по самому файлу: если они у двух наборов одинаковы, это один и тот же набор.</string>
     <string name="add_pack">Добавить набор из файла</string>
     <string name="make_pack">Создать набор в браузере</string>
-    <plurals name="stickers">
+    <string name="my_stickers">Мои стикеры</string>
+    <string name="sticker_add_sure">Добавить стикер к своим?</string>
+    <string name="sticker_add_about">Он будет в панели у поля ввода, в разделе «Мои стикеры».</string>
+    <string name="sticker_add">Добавить</string>
+    <string name="sticker_added">Стикер среди ваших</string>
+    <string name="sticker_remove_sure">Убрать стикер?</string>
+    <plurals name="sticker_count">
         <item quantity="one">%d стикер</item>
         <item quantity="few">%d стикера</item>
         <item quantity="many">%d стикеров</item>

@@ -634,7 +634,13 @@
     <string name="pack_full_about">The digits are counted from the file itself: two sets with the same digits are the same.</string>
     <string name="add_pack">Add a set from a file</string>
     <string name="make_pack">Create a set in the browser</string>
-    <plurals name="stickers">
+    <string name="my_stickers">My stickers</string>
+    <string name="sticker_add_sure">Add the sticker to yours?</string>
+    <string name="sticker_add_about">It will be in the panel by the field, under “My stickers”.</string>
+    <string name="sticker_add">Add</string>
+    <string name="sticker_added">The sticker is among yours</string>
+    <string name="sticker_remove_sure">Remove the sticker?</string>
+    <plurals name="sticker_count">
         <item quantity="one">%d sticker</item>
         <item quantity="other">%d stickers</item>
     </plurals>

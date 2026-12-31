@@ -6,7 +6,6 @@ import android.graphics.Bitmap
 import android.net.Uri
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -37,6 +36,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -66,6 +67,7 @@ import java.nio.ByteBuffer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.withContext
 import uniffi.msgr.Content
@@ -104,7 +106,7 @@ private class Film {
     }
 }
 
-/** How a sticker plays: a tap plays it once more. */
+/** How a sticker plays, and that it may play once more. */
 class Play(rounds: Int) {
     var left by mutableIntStateOf(rounds)
 
@@ -169,36 +171,50 @@ internal fun Sticker(id: Any, size: DpSize, play: Play, modifier: Modifier = Mod
     }
 }
 
-/** A sticker is the whole letter. */
+/** A sticker is the whole letter. One of the program is only looked at. A picture can be kept for oneself. */
 @Composable
 fun Stuck(m: Letter, chat: Long, hold: () -> Unit) {
     val core = core
-    val press = stringResource(R.string.play)
-    val actions = stringResource(R.string.actions)
-    // Drawn over nothing: a ripple would show the corners of the square.
-    fun Modifier.touched(act: () -> Unit) = combinedClickable(null, null, onClickLabel = press, onLongClickLabel = actions, onLongClick = hold, onClick = act)
     when (val body = m.content) {
         is Content.Sticker -> {
             val name = remember(body) { stickerName(body.set, body.number) }
             // A newer version of the program has more of them.
-            if (name == null) return Text(body.emoji, Modifier.padding(horizontal = 10.dp).touched {}, style = MaterialTheme.typography.displayLarge)
+            if (name == null) return Text(body.emoji, Modifier.padding(horizontal = 10.dp), style = MaterialTheme.typography.displayLarge)
             val spoken = stringResource(R.string.sticker_of, name)
             val play = remember(m.seq) { Play(ROUNDS) }
-            Sticker(body, DpSize(SIDE, SIDE), play, Modifier.semantics { contentDescription = spoken }.touched(play::again)) { withContext(Dispatchers.Default) { ourSticker(body.set, body.number) } }
+            Sticker(body, DpSize(SIDE, SIDE), play, Modifier.semantics { contentDescription = spoken }) { withContext(Dispatchers.Default) { ourSticker(body.set, body.number) } }
         }
         is Content.OwnSticker -> {
             val spoken = stringResource(R.string.sticker)
             val size = room(body.width, body.height)
             if (!body.ready) return Box(Modifier.size(size), Alignment.Center) { Moving(m, chat, 0) }
-            // A picture from somebody may show anything. Ours are known.
-            var clear by remember(m.seq) { mutableStateOf(!core.settings.blur) }
+            // A picture from somebody may show anything. What one sends oneself is known.
+            var clear by remember(m.seq) { mutableStateOf(m.outgoing || !core.settings.blur) }
             val play = remember(m.seq) { Play(if (clear && body.ms > 0) ROUNDS else 0) }
+            var asking by remember(m.seq) { mutableStateOf(false) }
+            val scope = rememberCoroutineScope()
+            // One's own is only looked at. Drawn over nothing: a ripple would show the corners of the square.
+            val touched = if (m.outgoing) Modifier else Modifier.combinedClickable(
+                null, null, onClickLabel = stringResource(if (clear) R.string.pack_add else R.string.open),
+                onLongClickLabel = stringResource(R.string.actions), onLongClick = hold,
+            ) {
+                if (clear) scope.launch { asking = core.ask { it.hasSticker(chat, m.seq) } == false }
+                else {
+                    clear = true
+                    if (body.ms > 0) play.again()
+                }
+            }
+            val words = LocalResources.current
+            if (asking) Keeping({ asking = false }) {
+                scope.launch {
+                    core.ask { it.addSticker(chat, m.seq) } ?: return@launch
+                    core.sets++
+                    core.say(words.getString(R.string.sticker_added))
+                }
+            }
             Box(contentAlignment = Alignment.Center) {
                 Sticker(
-                    body.blob, size, play, Modifier.semantics { contentDescription = spoken }.touched {
-                        clear = true
-                        if (body.ms > 0) play.again()
-                    },
+                    body.blob, size, play, Modifier.semantics { contentDescription = spoken }.then(touched),
                     core.ready(body.blob), !clear, { core.keep(body.blob, it) },
                 ) { core.ask { it.openSticker(chat, m.seq) } }
                 if (m.percent != null) Moving(m, chat, 0, bare = true)
@@ -208,6 +224,18 @@ fun Stuck(m: Letter, chat: Long, hold: () -> Unit) {
     }
 }
 
+/** Asks whether to keep somebody's sticker. */
+@Composable
+private fun Keeping(close: () -> Unit, keep: () -> Unit) {
+    if (core.hidden) return
+    AlertDialog(
+        close, { Main(stringResource(R.string.sticker_add)) { close(); keep() } },
+        dismissButton = { Quiet(stringResource(R.string.cancel), onClick = close) },
+        title = { Text(stringResource(R.string.sticker_add_sure)) },
+        text = { Text(stringResource(R.string.sticker_add_about)) },
+    )
+}
+
 /** No larger than others and no larger than it is. */
 internal fun room(width: Int, height: Int): DpSize {
     val (w, h) = width.coerceAtLeast(1) to height.coerceAtLeast(1)
@@ -215,20 +243,23 @@ internal fun room(width: Int, height: Int): DpSize {
     return DpSize(SIDE * (w.toFloat() / most), SIDE * (h.toFloat() / most))
 }
 
-/** Its word in the set, and the emoji that bring it up. */
-internal val StickerAbout.spoken get() = "$name ${emoji.joinToString("")}"
+/** Its word in the set, and the emoji that bring it up. A single one has neither. */
+internal val StickerAbout.spoken @Composable get() = if (name.isEmpty()) stringResource(R.string.sticker) else "$name ${emoji.joinToString("")}"
 
-/** One to choose. A tap sends it, and holding tells its name and plays it. */
+/** One to choose. A tap sends it, and holding tells its name and plays it, or does [hold]. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun Pick(id: Any, words: String, side: Dp, rounds: Int, tap: (Play) -> Unit, open: suspend () -> Reel?) {
+internal fun Pick(id: Any, words: String, side: Dp, rounds: Int, tap: (Play) -> Unit, hold: (() -> Unit)? = null, open: suspend () -> Reel?) {
     val hint = rememberTooltipState()
     val play = remember { Play(rounds) }
     LaunchedEffect(hint.isVisible) { if (hint.isVisible) play.again() }
-    TooltipBox(TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above), { PlainTooltip { Text(words) } }, hint) {
-        Box(Modifier.clip(RoundedCornerShape(16.dp)).clickable { tap(play) }.semantics { contentDescription = words }.padding(4.dp), Alignment.Center) {
-            Sticker(id, DpSize(side, side), play, open = open)
-        }
+    val removal = stringResource(R.string.remove)
+    TooltipBox(TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above), { PlainTooltip { Text(words) } }, hint, enableUserInput = hold == null) {
+        Box(
+            Modifier.clip(RoundedCornerShape(16.dp)).combinedClickable(onLongClickLabel = removal.takeIf { hold != null }, onLongClick = hold) { tap(play) }
+                .semantics { contentDescription = words }.padding(4.dp),
+            Alignment.Center,
+        ) { Sticker(id, DpSize(side, side), play, open = open) }
     }
 }
 

@@ -1168,11 +1168,13 @@ private fun Bottom(talk: Talk, player: Player, cinema: Cinema, desk: Desk, take:
     // Where nobody can write now, there is nothing to choose for.
     LaunchedEffect(mode) { if (mode != Mode.Write) desk.shut() }
     fun stick(at: StickerPlace, instead: Boolean) = sending.run {
-        val to = desk.reply?.seq
+        val (to, now) = desk.reply?.seq to text.words
+        // The second tap of a double one: the emoji has gone already.
+        if (instead && now.text.isBlank()) return@run
         core.ask(core.lane) { it.sendSticker(talk.id, to, at); true } ?: return@run
         if (desk.reply?.seq == to) desk.reply = null
         // It goes instead of the emoji that has brought it up.
-        if (instead) text.clearText()
+        if (instead && text.words == now) text.clearText()
     }
     Surface(color = MaterialTheme.colorScheme.background) { Column {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {

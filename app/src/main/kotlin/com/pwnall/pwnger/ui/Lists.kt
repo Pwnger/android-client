@@ -227,7 +227,7 @@ fun ChecklistPage(page: Page.Checklist) {
     LaunchedEffect(now, ready) {
         if (!ready || sent) return@LaunchedEffect
         delay(300)
-        keep()
+        if (!sent) keep()
     }
     DisposableEffect(Unit) { onDispose { if (ready && !sent) keep() } }
     // There is always an empty line at the end, until there is no more room.
@@ -255,8 +255,12 @@ fun ChecklistPage(page: Page.Checklist) {
         Main(stringResource(R.string.send), Modifier.fillMaxWidth(), now.points.isNotEmpty(), work.busy) {
             work.run {
                 if (core.pages.last() != page) return@run
-                core.ask(core.lane) { it.sendList(page.chat, page.to, now); true } ?: return@run
+                // From here on it is not kept again, whoever leaves the page meanwhile. If it cannot go, it is kept already.
                 sent = true
+                core.ask(core.lane) { it.keepList(page.chat, now); it.sendList(page.chat, page.to, now); true } ?: run {
+                    sent = false
+                    return@run
+                }
                 core.studio.answered(page.chat, page.to)
                 core.back()
             }

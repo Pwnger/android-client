@@ -14,6 +14,7 @@
 - **Hold the microphone** while you speak; a short tap turns it into a camera for video circles. Slide up and the recording goes on without your finger, then you can check and trim it. An unfinished one waits in the chat as a draft.
 - **Words between two pairs of asterisks**, `**like these**`, stay hidden until somebody taps them.
 - **The smile in the message field** opens the emoji, a long press the stickers. For a single emoji typed there the app offers stickers that go with it. "+" under the stickers adds a set from a file `.pwngerStick`, the pencil opens [the page where sets are made](https://pwnger.github.io/stickers/). A set can be sent to a chat like a message.
+- **A tap on somebody's sticker** offers to keep it: it goes to "My stickers", the first shelf of the panel. A long press there takes it away again.
 - **A checklist** has up to 32 points of 100 characters. Everybody in the chat can tick them, and the faces beside a point show who has.
 - **A message can be pinned** for everybody in the chat: it stays on top, and a line in the chat tells who pinned or unpinned it.
 - **A tap on the name** on top of a chat leads to its photos, videos, voice messages and files, the earliest first.

@@ -124,6 +124,8 @@ fun <T> foreign(open: () -> T?): T = try {
     throw IOException(e)
 }
 
+class Oversize : IOException("too large")
+
 /** A file from outside: the size is checked while reading, not taken on trust. */
 @Throws(IOException::class)
 fun readFile(files: ContentResolver, uri: Uri): ByteArray {
@@ -134,7 +136,7 @@ fun readFile(files: ContentResolver, uri: Uri): ByteArray {
             val got = from.read(piece)
             if (got < 0) break
             out.write(piece, 0, got)
-            if (out.size() > LARGEST) throw IOException("too large")
+            if (out.size() > LARGEST) throw Oversize()
         }
     }
     return out.toByteArray()
