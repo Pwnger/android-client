@@ -83,6 +83,8 @@ class OnceTest : Stage() {
         back()
         gone("Закроете или свернёте")
         over(second.blob, letters().last().seq)
+        // The screen learns of it a moment after the database, and a tap would go to this one instead of the next.
+        gone("Откроется один раз")
 
         // Locked while it was open.
         friend.sendPhoto(me, null, png(sunset(300, 300)), true)
