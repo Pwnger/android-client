@@ -122,7 +122,11 @@ fun Modifier.links(
 else pointerInput(links, covered) {
     detectTapGestures(onLongPress = { hold() }) { at ->
         val seen = laid() ?: return@detectTapGestures
-        if (covered.any { m -> seen.places(m).any { it.getBounds().contains(at) } }) uncover() else seen.link(at, links)?.let(open)
+        // By the letter and not by the place: in a line with Arabic and Latin words other ones may stand between two parts of what
+        // is hidden.
+        val letter = seen.letter(at) ?: return@detectTapGestures
+        val link = links.find { letter >= it.start && letter < it.end }
+        if (link != null) open(link) else if (covered.any { letter >= it.start && letter < it.end }) uncover()
     }
 }
     // With more than 32 actions in one place Compose throws.
@@ -131,11 +135,10 @@ else pointerInput(links, covered) {
         customActions = bare + links.take(20).map { CustomAccessibilityAction(it.address) { open(it); true } }
     }
 
-private fun TextLayoutResult.link(at: Offset, links: List<Address>): Address? {
+private fun TextLayoutResult.letter(at: Offset): Int? {
     // The place between two letters that is the nearest one: the finger is on one of them, or beside the text.
     val near = getOffsetForPosition(at)
-    val letter = (near - 1..near).find { it in layoutInput.text.indices && getBoundingBox(it).contains(at) } ?: return null
-    return links.find { letter >= it.start && letter < it.end }
+    return (near - 1..near).find { it in layoutInput.text.indices && getBoundingBox(it).contains(at) }
 }
 
 /**

@@ -66,6 +66,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -76,12 +77,9 @@ import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import java.io.IOException
-import kotlin.math.roundToInt
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 import com.pwnall.pwnger.Cinema
 import com.pwnall.pwnger.Clip
 import com.pwnall.pwnger.OURS
@@ -93,6 +91,10 @@ import com.pwnall.pwnger.blurred
 import com.pwnall.pwnger.slices
 import com.pwnall.pwnger.storySize
 import com.pwnall.pwnger.waves
+import java.io.IOException
+import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import uniffi.msgr.Content
 import uniffi.msgr.Fate
 import uniffi.msgr.Letter
@@ -388,7 +390,10 @@ fun Controls(cinema: Cinema, length: Long, modifier: Modifier = Modifier) = Row(
     MorphButton(cinema.playing, stringResource(if (cinema.playing) R.string.pause else R.string.play), R.drawable.ic_play_arrow, R.drawable.ic_pause, 48, cinema::toggle)
     val whole = length.coerceAtLeast(1).toFloat()
     val place = stringResource(R.string.place)
-    Dial((cinema.ms / whole).coerceIn(0f, 1f), { cinema.seek((it * whole).toLong()) }, Modifier.weight(1f).semantics { contentDescription = place })
+    // A recording runs from left to right in every language.
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Dial((cinema.ms / whole).coerceIn(0f, 1f), { cinema.seek((it * whole).toLong()) }, Modifier.weight(1f).semantics { contentDescription = place })
+    }
     Text(length(cinema.ms), style = MaterialTheme.typography.labelLarge)
 }
 

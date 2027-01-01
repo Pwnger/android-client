@@ -728,11 +728,23 @@ class Core(private val app: Application) {
     suspend fun uncover(password: String): String? = scope.async {
         // Not in the scope of the curtain: if it was the password of duress, somebody has to notice.
         val s = session.value ?: return@async null
-        val wrong = withContext(Dispatchers.IO) { runCatching { s.checkPassword(password) } }.exceptionOrNull()
+        val wrong = checking { withContext(Dispatchers.IO) { runCatching { s.checkPassword(password) } } }.exceptionOrNull()
         if (session.value !== s) return@async null
         if (wrong !is Trouble.Erased) return@async wrong?.message.also { if (wrong == null) uncover() }
         again(password)
     }.await()
+
+    /** How many passwords are being looked at. One of them may be that of duress, and then the old database has to be overwritten. */
+    val checks = MutableStateFlow(0)
+
+    private suspend fun <T> checking(work: suspend () -> T): T {
+        checks.update { it + 1 }
+        try {
+            return work()
+        } finally {
+            checks.update { it - 1 }
+        }
+    }
 
     /** Another database is being opened under the cover: the service has nothing to stop for. */
     val renewing = MutableStateFlow(false)
@@ -960,12 +972,14 @@ class Core(private val app: Application) {
     /** The same with a [password] just typed. If it is that of duress, the app goes on with it as after a login. */
     suspend fun <T : Any> ask(password: String, work: (Session, String) -> T?): T? {
         val own = finger
-        return ask { s ->
-            try {
-                work(s, password)
-            } catch (_: Trouble.Erased) {
-                // The page that has asked goes with the old database or has gone already: the rest does not depend on it.
-                null.also { scope.launch { if (session.value === s) again(password) else own.forget() } }
+        return checking {
+            ask { s ->
+                try {
+                    work(s, password)
+                } catch (_: Trouble.Erased) {
+                    // The page that has asked goes with the old database or has gone already: the rest does not depend on it.
+                    null.also { scope.launch { if (session.value === s) again(password) else own.forget() } }
+                }
             }
         }
     }

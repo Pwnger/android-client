@@ -74,6 +74,12 @@ class ShopTest : Stage() {
         shot("$folder/5")
     }
 
+    private val english = Words(
+        listOf("Boris", "Vera", "Anna", "Gleb"),
+        listOf("Are you there yet?", "Almost! Look at this sunset", "Beautiful! I am in tomorrow", "I have the tickets, see you at six"),
+        "Hiking", "The tent is on me", "Mountain weather", "Down to -2 at night, clear by day",
+    )
+
     @Test
     fun russian() = pictures("shop/ru", Words(
         listOf("Борис", "Вера", "Анна", "Глеб"),
@@ -83,11 +89,7 @@ class ShopTest : Stage() {
 
     @Test
     @Config(qualifiers = "en-rUS-w411dp-h891dp-xxhdpi")
-    fun english() = pictures("shop/en-US", Words(
-        listOf("Boris", "Vera", "Anna", "Gleb"),
-        listOf("Are you there yet?", "Almost! Look at this sunset", "Beautiful! I am in tomorrow", "I have the tickets, see you at six"),
-        "Hiking", "The tent is on me", "Mountain weather", "Down to -2 at night, clear by day",
-    ))
+    fun english() = pictures("shop/en-US", english)
 
     @Test
     @Config(qualifiers = "es-w411dp-h891dp-xxhdpi")
@@ -120,4 +122,41 @@ class ShopTest : Stage() {
         listOf("你们到了吗？", "快到了！看这日落", "太美了！明天我也去", "票在我这里，六点见"),
         "徒步", "帐篷我来带", "山区天气", "夜间最低 -2 度，白天晴",
     ))
+
+    // In the others only the texts of the program matter.
+    @Test
+    @Config(qualifiers = "fr-w411dp-h891dp-xxhdpi")
+    fun french() = pictures("languages/fr", english)
+
+    @Test
+    @Config(qualifiers = "pt-w411dp-h891dp-xxhdpi")
+    fun portuguese() = pictures("languages/pt", english)
+
+    @Test
+    @Config(qualifiers = "uk-w411dp-h891dp-xxhdpi")
+    fun ukrainian() = pictures("languages/uk", english)
+
+    @Test
+    @Config(qualifiers = "cs-w411dp-h891dp-xxhdpi")
+    fun czech() = pictures("languages/cs", english)
+
+    @Test
+    @Config(qualifiers = "de-w411dp-h891dp-xxhdpi")
+    fun german() = pictures("languages/de", english)
+
+    @Test
+    @Config(qualifiers = "vi-w411dp-h891dp-xxhdpi")
+    fun vietnamese() = pictures("languages/vi", english)
+
+    @Test
+    @Config(qualifiers = "ja-w411dp-h891dp-xxhdpi")
+    fun japanese() = pictures("languages/ja", english)
+
+    @Test
+    @Config(qualifiers = "sw-w411dp-h891dp-xxhdpi")
+    fun swahili() = pictures("languages/sw", english)
+
+    @Test
+    @Config(qualifiers = "it-w411dp-h891dp-xxhdpi")
+    fun italian() = pictures("languages/it", english)
 }

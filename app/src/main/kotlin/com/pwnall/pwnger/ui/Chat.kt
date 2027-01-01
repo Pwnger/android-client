@@ -126,6 +126,7 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -519,7 +520,11 @@ private fun Letters(talk: Talk, player: Player, cinema: Cinema, desk: Desk, cove
             return crosses(row.offset + below, row.size - above - below, viewportStartOffset, viewportEndOffset)
         }
         if (visible && !aiming) snapshotFlow { list.layoutInfo.run { visibleItemsInfo.mapNotNull { row -> (row.key as? Long)?.takeIf { seen(row) } } } }.collectLatest { now ->
-            if (!news(rows, now, read, low)) return@collectLatest
+            if (!news(rows, now, read, low)) {
+                // What is being translated depends on it.
+                core.ask { it.onScreen(talk.id, now) }
+                return@collectLatest
+            }
             // Not those that were here before: a photo may have been still loading when it was scrolled away.
             val last = maxOf(newest, now.maxOrNull() ?: 0)
             val end = now.firstOrNull() ?: 0
@@ -707,6 +712,7 @@ private fun Bubble(row: Item, talk: Talk, player: Player, cinema: Cinema, desk: 
     val label = stringResource(if (reacts) R.string.react else R.string.actions)
     var deleting by remember { mutableStateOf(false) }
     val held = Modifier.pointerInput(Unit) { detectTapGestures(onLongPress = { pick() }) }.semantics { onLongClick(label) { pick(); true } }
+    val right = m.outgoing != (LocalLayoutDirection.current == LayoutDirection.Rtl)
     Column(Modifier.fillMaxWidth().swiped(reply).padding(top = if (row.first) GAP else NEAR), horizontalAlignment = if (m.outgoing) Alignment.End else Alignment.Start) {
         if (picking) Palette(m, talk.id, reacts, reply, save, desk, { deleting = true }) { picking = false }
         if (deleting) Erase(m, talk.id) { deleting = false }
@@ -715,7 +721,7 @@ private fun Bubble(row: Item, talk: Talk, player: Player, cinema: Cinema, desk: 
                 scaleX = grown.value
                 scaleY = grown.value
                 alpha = ((grown.value - 0.4f) * 3).coerceIn(0f, 1f)
-                transformOrigin = TransformOrigin(if (m.outgoing) 1f else 0f, 1f)
+                transformOrigin = TransformOrigin(if (right) 1f else 0f, 1f)
             },
             shape, if ((m.content is Content.Circle || m.content is Content.Sticker || m.content is Content.OwnSticker) && !m.once) Color.Transparent else if (m.outgoing) colors.primaryContainer else colors.surfaceContainerLow,
         ) {

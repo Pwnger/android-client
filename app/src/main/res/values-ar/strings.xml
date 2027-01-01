@@ -2,10 +2,10 @@
 <resources>
     <string name="language_tag">ar</string>
     <string name="accept">قبول</string>
-    <string name="accept_about">إذا قبلت الدعوة، فسيعرف الأعضاء الاسم الذي تدخله وبصمة إصبعك الدائمة ومتى تكون متصلا. وسيتعرفون عليك من بصمة إصبعك في مجموعات أخرى أيضا.</string>
+    <string name="accept_about">إذا وافقت، فسيرى الأعضاء الاسم الذي تدخله ومعرّفك الدائم. وسيعرفون أيضًا متى تكون متصلًا بالإنترنت. معرّفك هو نفسه في المجموعات الأخرى، وسيتعرّف عليك الناس من خلاله هناك أيضًا.</string>
     <string name="accept_codes">يعرّف مالك المجموعة الأعضاء بعضهم ببعض. ولا يمكن التأكد من هوياتهم إلا بمقارنة الرموز.</string>
     <string name="add">دردشة جديدة</string>
-    <string name="avoid_entry">للدخول</string>
+    <string name="avoid_entry">لعقدة الدخول</string>
     <string name="awaiting">بانتظار الرد</string>
     <string name="awaiting_leader">بانتظار مالك المجموعة</string>
     <string name="back">رجوع</string>
@@ -22,7 +22,7 @@
     <string name="by_file_about">احفظ حزمة الرسائل وانقلها إلى جهاز آخر وافتحها هناك. لا يستطيع قراءتها إلا المرسل إليه.</string>
     <string name="by_password">إدخال كلمة المرور</string>
     <string name="call">دعوة أشخاص</string>
-    <string name="call_nobody">لا يمكنك دعوة إلا من هم ضمن جهات اتصالك</string>
+    <string name="call_nobody">يمكنك دعوة جهات اتصالك فقط</string>
     <string name="call_who">دعوة %s</string>
     <string name="camera">الكاميرا</string>
     <string name="camera_about">ضع رمز QR داخل الإطار. لا تُحفظ اللقطات في أي مكان</string>
@@ -95,7 +95,7 @@
     <string name="finger_off">الدخول ببصمة الإصبع معطل الآن. فعّله مجددا في الإعدادات</string>
     <string name="finger_password">تحتاج إلى كلمة المرور مرة واحدة، وبعدها تحل بصمة الإصبع محلها</string>
     <string name="forgot">هل نسيت كلمة المرور؟</string>
-    <string name="group_about">أنت وحدك من يمكنه تعديل قائمة الأعضاء، ومن هذا الجهاز فقط. سيعرف الأعضاء أسماء بعضهم البعض وبصمات أصابعهم الدائمة.</string>
+    <string name="group_about">أنت وحدك من يمكنه إضافة الأعضاء أو إزالتهم، ولا يمكنك فعل ذلك إلا من هذا الجهاز. سيرى كل عضو أسماء الأعضاء الآخرين ومعرّفاتهم الدائمة.</string>
     <string name="group_me">اسمك في المجموعة</string>
     <string name="group_split">تختلف قوائم الأعضاء لدى المشاركين. تحقق من أعضاء المجموعة مع مالكها وجها لوجه</string>
     <string name="group_stale">بانتظار قائمة جديدة من مالك المجموعة</string>
@@ -169,7 +169,7 @@
     <string name="wander_joined">متصل بهاتف آخر</string>
     <string name="wander_foreign">تستخدم طابعة أو شاشة أو تطبيق آخر Wi-Fi Direct حاليا</string>
     <string name="wander_stopped">لا يستجيب Wi-Fi Direct. المحاولة التالية بعد نصف دقيقة</string>
-    <string name="wander_refusal">رفض الهاتف الطلب، رمز الرفض %d. غالبا ما يكون السبب تشغيل نقطة الاتصال في الهاتف. أوقفها أو صل الهاتف الآخر بها يدويا</string>
+    <string name="wander_refusal">رفض الهاتف الطلب، رمز الرفض %d. غالبا ما يكون السبب أن نقطة الاتصال في الهاتف مفعّلة. أوقفها أو وصّل الهاتف الآخر بها يدويا</string>
     <string name="wander_nothing">وافق الهاتف على الطلب، لكن لم تتشكل مجموعة. سيعيد التطبيق المحاولة تلقائيا</string>
     <string name="role">هذا الهاتف</string>
     <string name="role_both">يتناوب بين المشاركة والاتصال</string>
@@ -195,7 +195,7 @@
     <string name="notify_about">يمكن لنظام Android نفسه وللتطبيقات التي لديها إذن بالوصول إلى الإشعارات الاطلاع على الأسماء والنصوص الواردة فيها.</string>
     <string name="not_loaded">تعذر التنزيل</string>
     <string name="not_member">لم تعد عضوا في المجموعة</string>
-    <string name="not_met">جارٍ التعارف</string>
+    <string name="not_met">لم يتم الاتصال بعد</string>
     <string name="no_browser">لا يوجد على هذا الهاتف تطبيق لفتح الروابط</string>
     <string name="no_screen">شاشة الإعدادات هذه غير متوفرة على هذا الهاتف</string>
     <string name="locked_again">تم تصغير التطبيق. أدخل كلمة المرور</string>
@@ -212,7 +212,7 @@
     <string name="only_mailbox">عبر صندوق الرسائل فقط</string>
     <string name="only_mailbox_about">يقل استهلاك البطارية والبيانات، إذ يصل إليك الآخرون عبر صندوق الرسائل. لا يمكن إرسال ملفات كبيرة</string>
     <string name="open_about">يمكنك استخدام دعوة من شخص أو رابط إلى قناة.</string>
-    <string name="open_bundle">فتح حزمة</string>
+    <string name="open_bundle">فتح حزمة رسائل</string>
     <string name="open_link">فتح رابط أو رمز</string>
     <string name="password">كلمة المرور</string>
     <string name="password_again">تأكيد كلمة المرور</string>
@@ -251,7 +251,7 @@
     <string name="show">عرض</string>
     <string name="show_password">إظهار كلمة المرور</string>
     <string name="keep_old">الاحتفاظ بقاعدة البيانات القديمة</string>
-    <string name="start_over_about">لا يمكن فتح الرسائل بدون كلمة المرور، ولا يمكن استردادها. تعيد لك كلمات الاسترداد الـ24 هويتك، لكنها لا تعيد جهات الاتصال أو الرسائل. إذا كنت قد تتذكر كلمة المرور لاحقا، فاحتفظ بقاعدة البيانات القديمة وستبقى إلى جانب الجديدة.</string>
+    <string name="start_over_about">لا يمكن فتح الرسائل بدون كلمة المرور، ولا يمكن استرداد كلمة المرور. تعيد لك كلمات الاسترداد الـ24 هويتك، لكنها لا تعيد جهات الاتصال أو الرسائل. إذا كان من الممكن أن تتذكر كلمة المرور لاحقا، فاحتفظ بقاعدة البيانات القديمة. ستبقى إلى جانب الجديدة.</string>
     <string name="start_over_title">البدء من جديد؟</string>
     <string name="delete_for_good">حذف نهائي</string>
     <string name="delete_all_title">حذف كل شيء نهائيا؟</string>
@@ -279,7 +279,7 @@
     <string name="words_field">24 كلمة تفصل بينها مسافات</string>
     <string name="words_title">24 كلمة</string>
     <string name="words_written">دوّنت الكلمات</string>
-    <string name="write_who">مراسلة %s على الخاص</string>
+    <string name="write_who">إرسال رسالة خاصة إلى %s</string>
     <string name="you">أنت</string>
     <plurals name="members">
         <item quantity="zero">عدد الأعضاء: %d</item>
@@ -321,12 +321,12 @@
     <string name="duress_remove">إزالة كلمة مرور الإكراه</string>
     <string name="real_password">كلمة المرور الحقيقية</string>
     <string name="real_password_needed">أدخل كلمة المرور الحقيقية أولا</string>
-    <string name="finger_duress">لديك كلمة مرور للإكراه، لكن بصمة الإصبع ستفتح رسائلك الحقيقية. من الأسهل إجبارك على وضع إصبعك على المستشعر من إجبارك على الإفصاح عن كلمة المرور.</string>
+    <string name="finger_duress">لقد عيّنت كلمة مرور الإكراه، لكن بصمة الإصبع ستفتح رسائلك الحقيقية. من الأسهل إجبارك على وضع إصبعك على المستشعر من إجبارك على الإفصاح عن كلمة المرور.</string>
     <plurals name="eyes">
         <item quantity="zero">\u200f%d عين</item>
-        <item quantity="one">عين واحدة (%d)</item>
-        <item quantity="two">عينان (%d)</item>
-        <item quantity="few">\u200f%d أعين</item>
+        <item quantity="one">عدد العيون: %d</item>
+        <item quantity="two">عدد العيون: %d</item>
+        <item quantity="few">\u200f%d عيون</item>
         <item quantity="many">\u200f%d عينا</item>
         <item quantity="other">\u200f%d عين</item>
     </plurals>
@@ -354,7 +354,7 @@
     <string name="settings_about">الإشعارات، القفل، الحماية، النسخة الاحتياطية</string>
     <string name="pin">تثبيت</string>
     <string name="unpin">إلغاء التثبيت</string>
-    <string name="pinned">تم التثبيت</string>
+    <string name="pinned">مثبّت</string>
     <string name="hide">إخفاء الدردشة</string>
     <string name="unhide">إلغاء الإخفاء</string>
     <string name="hidden_chat">دردشة مخفية</string>
@@ -446,8 +446,8 @@
     <string name="share_target_disguised">معطل ما دام التطبيق يظهر باسم آخر، لأن قائمة «مشاركة» ستكشف هويته</string>
     <plurals name="files">
         <item quantity="zero">\u200f%d ملف</item>
-        <item quantity="one">ملف واحد (%d)</item>
-        <item quantity="two">ملفان (%d)</item>
+        <item quantity="one">عدد الملفات: %d</item>
+        <item quantity="two">عدد الملفات: %d</item>
         <item quantity="few">\u200f%d ملفات</item>
         <item quantity="many">\u200f%d ملفا</item>
         <item quantity="other">\u200f%d ملف</item>
@@ -540,32 +540,32 @@
     <string name="set_photo">تعيين الصورة</string>
     <plurals name="stories_new">
         <item quantity="zero">\u200f%d قصة جديدة</item>
-        <item quantity="one">قصة جديدة واحدة (%d)</item>
-        <item quantity="two">قصتان جديدتان (%d)</item>
+        <item quantity="one">القصص الجديدة: %d</item>
+        <item quantity="two">القصص الجديدة: %d</item>
         <item quantity="few">\u200f%d قصص جديدة</item>
         <item quantity="many">\u200f%d قصة جديدة</item>
         <item quantity="other">\u200f%d قصة جديدة</item>
     </plurals>
     <plurals name="story_parts">
-        <item quantity="zero">عدد القصص التي ستُنشر: %d، مدة كل منها دقيقة.</item>
-        <item quantity="one">سيُنشر في قصة واحدة (%d).</item>
-        <item quantity="two">سيُنشر في قصتين (%d)، مدة كل منهما دقيقة.</item>
+        <item quantity="zero">عدد القصص التي ستُنشر: %d.</item>
+        <item quantity="one">عدد القصص التي ستُنشر: %d.</item>
+        <item quantity="two">عدد القصص التي ستُنشر: %d، ومدة كل قصة دقيقة.</item>
         <item quantity="few">سيُنشر في %d قصص، مدة كل منها دقيقة.</item>
         <item quantity="many">سيُنشر في %d قصة، مدة كل منها دقيقة.</item>
         <item quantity="other">سيُنشر في %d قصة، مدة كل منها دقيقة.</item>
     </plurals>
     <plurals name="story_readers">
-        <item quantity="zero">لن تراها أي جهة اتصال (%d)</item>
-        <item quantity="one">ستراها جهة اتصال واحدة (%d)</item>
-        <item quantity="two">ستراها جهتا اتصال (%d)</item>
+        <item quantity="zero">عدد جهات الاتصال التي ستراها: %d</item>
+        <item quantity="one">عدد جهات الاتصال التي ستراها: %d</item>
+        <item quantity="two">عدد جهات الاتصال التي ستراها: %d</item>
         <item quantity="few">ستراها %d جهات اتصال</item>
         <item quantity="many">ستراها %d جهة اتصال</item>
         <item quantity="other">ستراها %d جهة اتصال</item>
     </plurals>
     <plurals name="contact_count">
         <item quantity="zero">\u200f%d جهة اتصال</item>
-        <item quantity="one">جهة اتصال واحدة (%d)</item>
-        <item quantity="two">جهتا اتصال (%d)</item>
+        <item quantity="one">جهات الاتصال: %d</item>
+        <item quantity="two">جهات الاتصال: %d</item>
         <item quantity="few">\u200f%d جهات اتصال</item>
         <item quantity="many">\u200f%d جهة اتصال</item>
         <item quantity="other">\u200f%d جهة اتصال</item>
@@ -673,19 +673,19 @@
     <string name="sticker_remove_sure">إزالة الملصق؟</string>
     <plurals name="sticker_count">
         <item quantity="zero">\u200f%d ملصق</item>
-        <item quantity="one">ملصق واحد (%d)</item>
-        <item quantity="two">ملصقان (%d)</item>
+        <item quantity="one">الملصقات: %d</item>
+        <item quantity="two">الملصقات: %d</item>
         <item quantity="few">\u200f%d ملصقات</item>
         <item quantity="many">\u200f%d ملصقا</item>
         <item quantity="other">\u200f%d ملصق</item>
     </plurals>
     <string name="translation">الترجمة</string>
     <string name="translation_line">الرسائل بلغتك</string>
-    <string name="translation_about">تُترجم الرسائل المكتوبة بلغات أخرى على هذا الهاتف مباشرة. لا يطّلع عليها أحد غيرك، فلا تغادر الهاتف الرسالة ولا ترجمتها.</string>
+    <string name="translation_about">تُترجم الرسائل المكتوبة بلغات أخرى على هذا الهاتف مباشرة. لا يطّلع عليها أحد آخر، فالرسالة وترجمتها لا تغادران الهاتف.</string>
     <string name="translate_into">الترجمة إلى</string>
     <string name="tongue_choose">اختر</string>
     <string name="tongue_no_way">الترجمة إلى لغتك غير متاحة بعد. اختر لغة أخرى تفهمها.</string>
-    <string name="tongues_here">الترجمات المنزلة</string>
+    <string name="tongues_here">الترجمات التي تم تنزيلها</string>
     <string name="tongues_none">لا شيء هنا بعد. اضغط على السهم.</string>
     <string name="tongues_get">تنزيل اللغات</string>
     <string name="tongues_about">لترجمة كل الرسائل الجديدة في دردشة، فعّل الترجمة من صفحة جهة الاتصال. ستُترجم أيضا آخر 20 رسالة. لترجمة أي رسالة أخرى يدويا، اضغط عليها مطولا ثم اضغط على «ترجمة». ستجد في المكان نفسه خيار «عرض النص الأصلي».</string>

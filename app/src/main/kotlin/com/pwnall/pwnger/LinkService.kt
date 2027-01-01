@@ -163,14 +163,7 @@ class LinkService : Service() {
             core.session.collectLatest { session ->
                 // Until the first command is here, a stop would crash the app: Android still waits for the notification.
                 // Ending the former session takes seconds, and a new one may be open already.
-                if (session == null) {
-                    // Under the cover a notification that goes and comes back would tell the password of duress from the ordinary one.
-                    core.renewing.first { !it }
-                    // Until the former database has been overwritten its password opens what is left of it: the phone must not stop us.
-                    while (isErasing()) delay(300)
-                    if (begun && core.session.value == null) stopSelf()
-                    return@collectLatest
-                }
+                if (session == null) return@collectLatest end()
                 // Its own scope: all of them end together with this session.
                 coroutineScope {
                     launch {
@@ -191,6 +184,16 @@ class LinkService : Service() {
                 }
             }
         }
+    }
+
+    /** Nothing is open any more. */
+    private suspend fun end() {
+        // Under the cover a notification that goes and comes back would tell the password of duress from the ordinary one.
+        core.renewing.first { !it }
+        core.checks.first { it == 0 }
+        // Until the former database has been overwritten its password opens what is left of it: the phone must not stop us.
+        while (isErasing()) delay(300)
+        if (begun && core.session.value == null) stopSelf()
     }
 
     /** Nobody tells us when the person gives this permission or takes it back. */
@@ -216,7 +219,7 @@ class LinkService : Service() {
         // The app was unloaded and brought back without us: the keys are already gone.
         if (core.session.value == null) {
             if (intent == null) remind()
-            stopSelf()
+            scope.launch { end() }
         }
         return START_STICKY
     }

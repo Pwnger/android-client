@@ -46,6 +46,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.location.LocationListenerCompat
 import androidx.core.net.toUri
@@ -194,7 +195,7 @@ fun Pin(at: Content.Spot, hold: () -> Unit) {
     Row(touch.padding(6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Glyph(R.drawable.ic_location_on, Modifier.background(MaterialTheme.colorScheme.primary, CircleShape).padding(10.dp), tint = MaterialTheme.colorScheme.onPrimary)
         Column(Modifier.padding(end = 8.dp)) {
-            Text(at.point.replace(",", ", "), style = MaterialTheme.typography.titleSmall)
+            Text(at.point.replace(",", ", "), style = MaterialTheme.typography.titleSmall.copy(textDirection = TextDirection.Ltr))
             Text(stringResource(R.string.accuracy, at.accuracy), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
     }

@@ -49,6 +49,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -80,9 +81,13 @@ private class Asks {
             picking = true
             return
         }
-        val along = code != GENERAL && now.all.none { it.own }
-        val read = if (code == GENERAL) 0 else offers.find { it.code == code }?.read ?: 0
-        wish = Wish(name, read + if (along || code == GENERAL) own else 0, along) { session, direct -> session.takeTongue(code, direct) }
+        // What is here already does not come a second time.
+        fun TongueHere.left() = (size - got).coerceAtLeast(0)
+        val here = now.all.find { it.own }
+        val general = here?.left() ?: own
+        val along = code != GENERAL && here == null
+        val read = if (code == GENERAL) 0 else now.all.find { !it.own && it.code == code }?.left() ?: offers.find { it.code == code }?.read ?: 0
+        wish = Wish(name, read + if (along || code == GENERAL) general else 0, along) { session, direct -> session.takeTongue(code, direct) }
     }
 }
 
@@ -201,7 +206,7 @@ private fun Way(had: TongueHere?, name: String, ask: () -> Unit) = AnimatedConte
                 val part by animateFloatAsState(had?.run { got.toFloat() / size.coerceAtLeast(1) } ?: 0f, spring(1f, 60f), label = "came")
                 CircularWavyProgressIndicator({ part }, Modifier.matchParentSize().padding(4.dp).clearAndSetSemantics {})
                 // The way that was chosen may turn out to be closed.
-                Tap(R.drawable.ic_public, stringResource(R.string.tongue_way), onClick = ask)
+                Tap(R.drawable.ic_public, "$name: ${stringResource(R.string.tongue_way)}", Modifier.semantics { stateDescription = "${(part * 100).toInt()} %" }, onClick = ask)
             }
             else -> Glyph(R.drawable.ic_check, spoken = stringResource(R.string.tongue_ready), tint = MaterialTheme.colorScheme.primary)
         }
@@ -223,11 +228,8 @@ private fun Questions(asks: Asks, state: Tongues?, offers: List<TongueOffer>) {
     if (asks.picking) Pick(offers.filter { it.own != null }, state?.own, { asks.picking = false }) { offer, name ->
         // Whoever had the general package wants the new one too, and is asked how it is to come.
         if (offer.code != state?.own && state?.all.orEmpty().any(TongueHere::own)) {
-            asks.wish = Wish(name, offer.own ?: 0, false) { session, direct ->
-                session.setTongue(offer.code)
-                session.takeTongue(GENERAL, direct)
-            }
-        } else core.tell { it.setTongue(offer.code) }
+            asks.wish = Wish(name, offer.own ?: 0, false) { session, direct -> session.setTongue(offer.code, direct) }
+        } else core.tell { it.setTongue(offer.code, null) }
     }
     asks.wish?.let { wish -> Take(wish, { asks.wish = null }) { direct -> core.tell { wish.take(it, direct) } } }
 }

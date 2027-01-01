@@ -299,7 +299,8 @@ private fun BoxScope.Tales(page: Page.Tale, talk: Talk.Person, tales: List<Story
                 val part = if (i < at) 1f else if (i > at) 0f else if (photo) ms.toFloat() / PHOTO_MS else cinema.ms.toFloat() / cinema.length.coerceAtLeast(1)
                 val corner = CornerRadius(size.height / 2)
                 drawRoundRect(Color.White.copy(alpha = 0.35f), cornerRadius = corner)
-                drawRoundRect(Color.White, size = Size(size.width * part.coerceIn(0f, 1f), size.height), cornerRadius = corner)
+                val done = size.width * part.coerceIn(0f, 1f)
+                drawRoundRect(Color.White, Offset(if (left) size.width - done else 0f, 0f), Size(done, size.height), corner)
             })
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

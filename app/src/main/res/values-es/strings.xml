@@ -2,7 +2,7 @@
 <resources>
     <string name="language_tag">es</string>
     <string name="accept">Aceptar</string>
-    <string name="accept_about">Si aceptas, los miembros conocerán el nombre que escribas y tu huella digital permanente, y sabrán cuándo estás en línea. Tu huella digital también te identifica en otros grupos.</string>
+    <string name="accept_about">Si aceptas, los miembros verán el nombre que introduzcas y tu identificador permanente. También sabrán cuándo estás en línea. Tu identificador es el mismo en otros grupos y allí también te reconocerán por él.</string>
     <string name="accept_codes">El propietario del grupo presenta a los miembros. Solo al comparar los códigos puedes confirmar quiénes son realmente.</string>
     <string name="add">Nuevo chat</string>
     <string name="avoid_entry">Para la entrada</string>
@@ -39,7 +39,7 @@
     <string name="channel_service">Desactivaste la conexión directa para los mensajes. La aplicación mantendrá una conexión directa para el canal.</string>
     <string name="channel_silent">Sin conexión con el propietario</string>
     <string name="close">Cerrar</string>
-    <string name="code_about">En persona, apunta la cámara al código de la otra persona y pídele que escanee el tuyo. A distancia, compara los dígitos con ella en voz alta. Si coinciden, no hay intermediarios en la conversación. Si no coinciden, no escribas nada importante.</string>
+    <string name="code_about">En persona, apunta la cámara al código de la otra persona y pídele que escanee el tuyo. A distancia, compara los dígitos por voz. Si coinciden, no hay intermediarios en la conversación. Si no coinciden, no escribas nada importante.</string>
     <string name="code_matches">El código coincide</string>
     <string name="contact_name">Nombre del contacto</string>
     <string name="copied">Copiado</string>
@@ -95,7 +95,7 @@
     <string name="finger_off">El acceso con huella digital está desactivado. Vuelve a activarlo en los ajustes</string>
     <string name="finger_password">Solo necesitas la contraseña una vez. Después, la huella digital la sustituirá</string>
     <string name="forgot">¿Olvidaste la contraseña?</string>
-    <string name="group_about">Solo tú puedes cambiar la lista de miembros y solo desde este dispositivo. Cada miembro conocerá los nombres y las huellas digitales permanentes de los demás.</string>
+    <string name="group_about">Solo tú puedes añadir o quitar miembros y solo desde este dispositivo. Cada miembro verá los nombres y los identificadores permanentes de los demás.</string>
     <string name="group_me">Tu nombre en el grupo</string>
     <string name="group_split">Los miembros tienen listas distintas. Comprueba en persona con el propietario del grupo quiénes lo integran</string>
     <string name="group_stale">Esperando una nueva lista del propietario del grupo</string>
@@ -175,7 +175,7 @@
     <string name="role_both">Alterna entre compartir y conectarse</string>
     <string name="role_share">Siempre comparte</string>
     <string name="role_join">Solo se conecta</string>
-    <string name="role_about">El teléfono que siempre comparte es el que más batería consume. Si a la vez está conectado a la red inalámbrica de otra persona, los mensajes pasan de una red a otra a través de él. También sirve el punto de acceso Wi-Fi habitual del teléfono, incluso sin internet. Actívalo en los ajustes del sistema.</string>
+    <string name="role_about">El teléfono que siempre comparte es el que más batería consume. Si a la vez está conectado a la red Wi-Fi de otra persona, los mensajes pasan de una red a otra a través de él. También sirve el punto de acceso habitual del teléfono, incluso sin internet. Actívalo en los ajustes del sistema.</string>
     <string name="nearby_refused">Sin los permisos, el teléfono no podrá detectar otros teléfonos cercanos</string>
     <string name="network">Conexión</string>
     <string name="never">Nunca</string>
@@ -190,7 +190,7 @@
     <string name="no_code_there">No hay ningún código válido en la imagen</string>
     <string name="no_mic">El micrófono no está disponible</string>
     <string name="not_answered">Aún sin respuesta</string>
-    <string name="nothing_to_paste">No hay nada que se pueda pegar en el portapapeles</string>
+    <string name="nothing_to_paste">En el portapapeles no hay nada que se pueda pegar</string>
     <string name="notify">Avisar de nuevos mensajes</string>
     <string name="notify_about">Tanto Android como las aplicaciones con acceso a las notificaciones pueden ver los nombres y el texto que aparecen en ellas.</string>
     <string name="not_loaded">no se pudo descargar</string>
@@ -207,12 +207,12 @@
     <string name="only_bridges">Solo a través de puentes</string>
     <string name="only_bridges_about">No conectarse nunca directamente a la red Tor</string>
     <string name="cover_title">Protección adicional</string>
-    <string name="cover">Tráfico de cobertura</string>
+    <string name="cover">Tráfico de camuflaje</string>
     <string name="cover_about">De vez en cuando, la aplicación envía datos vacíos para que a tu proveedor de internet le resulte más difícil detectar cuándo envías o recibes mensajes. La batería se agota más rápido, sobre todo con los datos móviles. Si usas puentes, esta función siempre está activa</string>
     <string name="only_mailbox">Solo a través del buzón</string>
     <string name="only_mailbox_about">Consume menos batería y datos. Los demás se comunican contigo a través del buzón. No se pueden enviar archivos grandes</string>
     <string name="open_about">Sirve tanto una invitación de una persona como un enlace a un canal.</string>
-    <string name="open_bundle">Abrir paquete</string>
+    <string name="open_bundle">Abrir paquete de mensajes</string>
     <string name="open_link">Abrir enlace o código</string>
     <string name="password">Contraseña</string>
     <string name="password_again">Repite la contraseña</string>
@@ -272,7 +272,7 @@
     <string name="unverified">Código sin verificar</string>
     <string name="verified">Contacto verificado</string>
     <string name="via_group">a través del grupo «%s»</string>
-    <string name="voice_of">Voz de %s</string>
+    <string name="voice_of">Mensaje de voz %s</string>
     <string name="waiting">pendiente de envío</string>
     <string name="waiting_count">pendientes de envío: %d</string>
     <string name="words_about">Anota las palabras en papel y en orden. Quien las conozca puede hacerse pasar por ti. Mientras recuerdes la contraseña, podrás volver a verlas. Sin ella, nadie podrá recuperarlas.</string>
@@ -307,7 +307,7 @@
     <string name="duress_again">Repite la contraseña de coacción</string>
     <string name="duress_on">Activada: borra este perfil en vez de abrirlo</string>
     <string name="duress_off">Desactivada</string>
-    <string name="duress_about">Si alguien te obliga a abrir la aplicación, dale esta contraseña en lugar de la verdadera. Los mensajes, los contactos y la identidad de este perfil se borrarán para siempre y se abrirá una identidad nueva y vacía, como si hubieras iniciado sesión normalmente. Funciona siempre que la aplicación te pida la contraseña. Los demás perfiles se conservarán y la aplicación mostrará que existen.</string>
+    <string name="duress_about">Si alguien te obliga a abrir la aplicación, dale esta contraseña en lugar de la verdadera. Los mensajes, los contactos y la identidad de este perfil se borrarán para siempre y se abrirá una identidad nueva y vacía, como si hubieras iniciado sesión normalmente. Funciona en cualquier parte de la aplicación donde se te pida la contraseña. Los demás perfiles se conservarán y la aplicación mostrará que existen.</string>
     <string name="duress_warning">Con las 24 palabras solo recuperas tu identidad. Para recuperar los contactos y los mensajes necesitas una copia de seguridad anterior. Elige una contraseña que no vayas a escribir por error.</string>
     <string name="duress_finger">La huella digital da acceso a los mensajes reales, así que se desactivará el acceso con huella digital.</string>
     <string name="duress_set">Contraseña de coacción configurada</string>
@@ -495,7 +495,7 @@
     <string name="story_answer">Respuesta a tu historia</string>
     <string name="story_answered">Tu respuesta a la historia</string>
     <string name="story_video_about">Si el video es largo, se publicará en varias historias de un minuto cada una</string>
-    <string name="story_size">Al comprimirlo, ocupará unos %s.</string>
+    <string name="story_size">Tras la compresión, ocupará aproximadamente %s.</string>
     <string name="story_many">El video es demasiado largo. Historias que aún puedes publicar: %d.</string>
     <string name="story_heavy">Incluso con mucha compresión, el video pesa demasiado para una historia. Prueba con uno más corto.</string>
     <string name="story_circle_about">Un mensaje de video de hasta un minuto. Lo verás antes de publicarlo.</string>
@@ -521,7 +521,7 @@
     <string name="profile">Tu perfil</string>
     <string name="profile_line">Nombre, foto y una frase sobre ti</string>
     <string name="profile_about">Tus contactos ven tu nombre, tu foto, la fecha en que la pusiste y la frase sobre ti. Quienes te hayan guardado con otro nombre seguirán viendo ese nombre. Las personas que solo conoces por un grupo no ven nada de esto.</string>
-    <string name="photo_since">Foto desde el %s</string>
+    <string name="photo_since">Foto puesta el %s</string>
     <string name="open_photo">Abrir foto</string>
     <string name="choose_photo">Elegir foto</string>
     <string name="remove_photo">Quitar foto</string>

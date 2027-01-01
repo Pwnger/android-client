@@ -38,6 +38,8 @@ class TongueTest : Stage() {
         tap("Переводить новые сообщения")
         tap("Отмена")
         see("Общий пакет не скачан")
+        tap("Переводить новые сообщения")
+        gone("Общий пакет не скачан")
         back()
 
         settings()
@@ -55,9 +57,9 @@ class TongueTest : Stage() {
         see("Čeština")
         shot("tongues-half")
         // Under way it may still be asked for another way.
-        tap("Через Tor или напрямую")
+        tap("Čeština: Через Tor или напрямую")
         tap("Напрямую")
-        until("the other way") { session.tongues().all.singleOrNull { it.direct } }
+        until("the other way") { session.tongues().all.singleOrNull { it.direct }?.takeUnless { it.own } }
         broken.delete()
         until("both") { session.tongues().all.takeIf { all -> all.all { it.ready } } }
         see("Русский, и отличает языки")
@@ -75,8 +77,9 @@ class TongueTest : Stage() {
         see("Ahoj, jak se máš?")
         assertEquals(Turned.ORIGINAL, session.messages(chat, 1).single().turned)
 
-        // From now on by themselves: it has been switched on above.
+        // From now on by themselves.
         tap("Petr")
+        tap("Переводить новые сообщения")
         see("Чешский")
         shot("tongues-chat")
         back()

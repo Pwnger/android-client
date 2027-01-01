@@ -2,7 +2,7 @@
 <resources>
     <string name="language_tag">zh</string>
     <string name="accept">接受</string>
-    <string name="accept_about">如果你接受邀请，成员就会知道你填写的名字、你的永久指纹以及你何时在线。在其他群聊中，别人也能通过这个指纹认出你。</string>
+    <string name="accept_about">如果你同意，成员将看到你输入的名字和你的永久标识符，也会知道你何时在线。你在其他群聊中的标识符也一样，大家在那里也能凭它认出你。</string>
     <string name="accept_codes">群主负责介绍成员彼此认识。只有核对安全码才能确认对方的真实身份。</string>
     <string name="add">新建聊天</string>
     <string name="avoid_entry">选择入口节点时</string>
@@ -95,7 +95,7 @@
     <string name="finger_off">指纹解锁已关闭，请在设置中重新开启</string>
     <string name="finger_password">只需输入一次密码，之后即可用指纹代替密码</string>
     <string name="forgot">忘记密码？</string>
-    <string name="group_about">只有你能更改成员名单，而且只能在此设备上更改。成员会知道彼此的名字和永久指纹。</string>
+    <string name="group_about">只有你可以添加或移除成员，而且只能在这台设备上操作。成员可以看到彼此的名字和永久标识符。</string>
     <string name="group_me">你在群聊中的名字</string>
     <string name="group_split">各成员的名单不一致。请与群主当面核对群聊成员名单</string>
     <string name="group_stale">正在等待群主发来新的成员名单</string>
@@ -115,7 +115,7 @@
     <string name="joined">已加入群聊</string>
     <string name="language">语言</string>
     <string name="language_about">将打开手机设置</string>
-    <string name="lasts">%s 后消失</string>
+    <string name="lasts">%s后消失</string>
     <string name="leader">群主</string>
     <string name="leave">退出</string>
     <string name="leave_about">聊天记录会保留。你只能通过新的邀请重新加入群聊。</string>
@@ -164,7 +164,7 @@
     <string name="wander_denied">缺少权限。请关闭开关再重新打开，以授予权限</string>
     <string name="wander_no_wifi">Wi-Fi 已关闭。请将其打开，无需连接互联网</string>
     <string name="wander_looking">正在查找其他手机</string>
-    <string name="wander_opening">正在开启 Wi-Fi 热点</string>
+    <string name="wander_opening">正在开启 Wi-Fi 共享</string>
     <string name="wander_sharing">正在共享 Wi-Fi。已连接的手机数：%d</string>
     <string name="wander_joined">已连接到另一部手机</string>
     <string name="wander_foreign">打印机、显示屏或其他应用正在占用 Wi-Fi Direct</string>
@@ -198,7 +198,7 @@
     <string name="not_met">尚未建立连接</string>
     <string name="no_browser">这部手机上没有能打开链接的应用</string>
     <string name="no_screen">这部手机没有相应的设置页面</string>
-    <string name="locked_again">应用已最小化。请输入密码</string>
+    <string name="locked_again">应用曾切换到后台。请输入密码</string>
     <string name="no_transport">此版本不支持以下网桥：%s</string>
     <string name="off">已关闭</string>
     <string name="offline">无互联网连接。连接一恢复，你的消息就会发出</string>
@@ -213,7 +213,7 @@
     <string name="only_mailbox_about">别人通过消息暂存箱联系你，更省电也更省流量。无法发送大文件</string>
     <string name="open_about">可以使用他人发来的邀请或频道链接。</string>
     <string name="open_bundle">打开消息包</string>
-    <string name="open_link">打开链接或代码</string>
+    <string name="open_link">打开链接或二维码</string>
     <string name="password">密码</string>
     <string name="password_again">再次输入密码</string>
     <string name="password_changed">密码已修改</string>
@@ -272,7 +272,7 @@
     <string name="unverified">安全码未验证</string>
     <string name="verified">联系人已验证</string>
     <string name="via_group">通过群聊“%s”</string>
-    <string name="voice_of">%s 的声音</string>
+    <string name="voice_of">语音消息 %s</string>
     <string name="waiting">等待发送</string>
     <string name="waiting_count">等待发送：%d</string>
     <string name="words_about">请按顺序把助记词写在纸上。任何知道这些助记词的人都可以冒充你。只要还记得密码，你就能再次查看助记词。没有密码，谁也无法找回它们。</string>
@@ -313,7 +313,7 @@
     <string name="real_password_needed">请先输入真正的密码</string>
     <string name="finger_duress">你已设置胁迫密码，但用指纹登录会显示真实的聊天记录。强迫你按下手指比逼你说出密码更容易。</string>
     <plurals name="eyes">
-        <item quantity="other">%d 只眼睛</item>
+        <item quantity="other">%d 眼联盟</item>
     </plurals>
     <string name="share_failed">无法读取分享的内容</string>
     <string name="disk_full">磁盘空间已用尽</string>
@@ -336,7 +336,7 @@
     <string name="reshoot">重拍</string>
     <string name="flip_camera">切换摄像头</string>
     <string name="link_and_settings">连接与设置</string>
-    <string name="settings_about">通知、锁定、防护、备份</string>
+    <string name="settings_about">通知、锁定、保护、备份</string>
     <string name="pin">置顶</string>
     <string name="unpin">取消置顶</string>
     <string name="pinned">已置顶</string>
@@ -364,7 +364,7 @@
     <string name="notify_name">名字</string>
     <string name="notify_text">名字和消息正文</string>
     <string name="ask_after">要求输入密码或验证指纹</string>
-    <string name="at_once">离开应用后立即</string>
+    <string name="at_once">离开应用后立即锁定</string>
     <string name="leaving">完全退出登录</string>
     <string name="leaving_about">退出登录会清除内存中的密钥并断开连接。在你用密码或指纹重新打开应用之前，你不会收到消息。消息会留在发送方或消息暂存箱中，最多保留 14 天。</string>
     <string name="blur">对照片和视频做模糊处理</string>
@@ -373,7 +373,7 @@
     <string name="backup_line">将所有聊天保存到一个加密文件中</string>
     <string name="save_backup">保存备份</string>
     <string name="backup_saved">备份已保存</string>
-    <string name="backup_about">文件中包含你的聊天记录、附件、联系人和网络设置，不包含限时消息、仅可查看一次的附件、尚未发送的录音和录像以及这部手机的设置。只有用你的 24 个助记词才能打开这个文件。任何人都无法往里面添加消息或更改任何内容，否则应用会检测到改动并拒绝打开备份。</string>
+    <string name="backup_about">文件中包含你的聊天记录、附件、联系人和网络设置，不包含限时消息、仅可查看一次的附件、尚未发送的录音和录像以及这部手机的设置。只有用你的 24 个助记词才能打开这个文件。任何人都无法在文件中添加消息或更改任何内容，因为应用会检测到改动并拒绝打开备份。</string>
     <string name="backup_restore">要恢复聊天记录，请在新手机上选择“我有 24 个助记词”，输入助记词后选择这个文件。文件中的内容会替换现有的全部内容，无法与已有的聊天记录合并。联系人上线后，应用会自动与他们重新建立连接。</string>
     <string name="backup_limits">之后请卸载旧手机上的应用，因为同一身份的两个副本会互相干扰。保存备份后新增的联系人和消息无法通过这份备份恢复。如果你运营着频道，请在发布最后一条消息后再保存备份，否则读者将收不到后续的新消息。</string>
     <string name="choose_copy">我有备份文件</string>
@@ -634,7 +634,7 @@
     <plurals name="sticker_count">
         <item quantity="other">%d 张贴纸</item>
     </plurals>
-    <string name="translation">译文</string>
+    <string name="translation">翻译</string>
     <string name="translation_line">用你的语言阅读消息</string>
     <string name="translation_about">其他语言的消息会直接在这部手机上翻译。其他人看不到这些内容，原文和译文都不会离开这部手机。</string>
     <string name="translate_into">翻译成</string>
@@ -663,11 +663,11 @@
     <string name="tongue_direct">直连</string>
     <string name="tongue_remove">删除：%s</string>
     <string name="tongue_remove_about">将删除该语言的文件。已有的译文会保留。你可以随时重新下载这些文件。</string>
-    <string name="tongue_ask">要下载这种语言吗（%s）？</string>
+    <string name="tongue_ask">要下载这种语言（%s）吗？</string>
     <string name="tongue_needed">这些消息使用的是另一种语言（%s）。要翻译这些消息，需要先下载对应的语言包，只需下载一次。</string>
     <string name="tongue_missing">尚未下载：%s</string>
     <string name="tongue_found">将根据最近 5 条消息识别语言</string>
-    <string name="to_languages">前往语言设置</string>
+    <string name="to_languages">前往语言列表</string>
     <string name="translate_new">翻译新消息</string>
     <string name="translate">翻译</string>
     <string name="translated">已翻译</string>

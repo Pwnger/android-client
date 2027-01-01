@@ -190,7 +190,6 @@ fun SharePage() {
     val ready = talks.orEmpty().filter { it.ready }
     val failed = stringResource(R.string.file_failed)
     val unplayable = stringResource(R.string.cannot_play)
-    val big = stringResource(R.string.too_big)
     // Asked once: a silent program is waited for every time.
     val known = remember(shared) { mutableMapOf<Uri, Offered>() }
     // A file that will be on its way for long, and how much is not.
@@ -209,8 +208,11 @@ fun SharePage() {
                     async {
                         it to try {
                             // One that does not open is known before any of the others has gone: a second try would repeat those.
-                            core.typeOf(context, it, shared.type, about)?.takeIf { _ ->
-                                shared.files.size == 1 || core.soon(wait = 15.seconds) { context.contentResolver.read(it).use(InputStream::read) } != null
+                            core.typeOf(context, it, shared.type, about)?.takeIf { type ->
+                                shared.files.size == 1 || core.soon(wait = 15.seconds) {
+                                    val files = context.contentResolver
+                                    if (type.startsWith("image/")) files.glance(it).outWidth > 0 else files.read(it).use(InputStream::read) >= 0
+                                } == true
                             }
                         } catch (_: IOException) {
                             null
@@ -225,9 +227,11 @@ fun SharePage() {
         fun plain(type: String?) = !type.orEmpty().startsWith("image/") && !type.orEmpty().startsWith("video/")
         if (!sure) {
             val advised = core.ask { it.advised(talk.id) } ?: return false
-            val most = asking { files.filter { plain(it.second) }.maxOfOrNull { about(it.first).size ?: 0 } ?: 0 } ?: return false
+            val sizes = asking { files.filter { plain(it.second) }.mapNotNull { about(it.first).size } } ?: return false
+            // Before the first of them has gone.
+            core.ask { s -> sizes.forEach { s.fits(talk.id, it) } } ?: return false
             if (core.session.value !== session || core.shared !== shared) return false
-            if (most > largest()) return false.also { core.say(big) }
+            val most = sizes.maxOrNull() ?: 0
             if (most > advised) return false.also { heavy = Triple(talk.id, most, advised) }
         }
         // Not read: nothing may be written over it.
