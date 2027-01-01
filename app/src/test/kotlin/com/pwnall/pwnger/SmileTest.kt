@@ -1,27 +1,46 @@
 package com.pwnall.pwnger
 
+import android.app.Activity
+import android.content.Intent
 import android.net.Uri
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import com.pwnall.pwnger.ui.Page
+import com.pwnall.pwnger.ui.unseen
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.concurrent.CountDownLatch
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.robolectric.Shadows.shadowOf
 import uniffi.msgr.Content
 import uniffi.msgr.Listed
 import uniffi.msgr.Session
 import uniffi.msgr.Source
 import uniffi.msgr.StickerAbout
 import uniffi.msgr.StickerPlace
+import uniffi.msgr.Words
 import uniffi.msgr.allSmiles
 import uniffi.msgr.openPack
 
@@ -42,6 +61,13 @@ private fun pack(name: String, vararg stickers: Triple<String, List<String>, Byt
 }
 
 private val StickerAbout.spoken get() = "$name ${emoji.joinToString("")}"
+
+/** A red square in a format that only the system reads. */
+private fun bmp(side: Int): ByteArray = ByteBuffer.allocate(54 + side * side * 4).order(ByteOrder.LITTLE_ENDIAN).apply {
+    put("BM".toByteArray()).putInt(capacity()).putInt(0).putInt(54)
+    putInt(40).putInt(side).putInt(side).putShort(1).putShort(32).putInt(0).putInt(side * side * 4).putInt(0).putInt(0).putInt(0).putInt(0)
+    repeat(side * side) { putInt(0xFFFF0000.toInt()) }
+}.array()
 
 class SmileTest : Stage() {
     private val session: Session get() = core.session.value!!
@@ -67,6 +93,26 @@ class SmileTest : Stage() {
         type("Поиск", "влюбл")
         gone("Часто используемые")
         shot("smiles")
+        // The panel reaches the lower edge or the keyboard, also when the words are rubbed out and the cursor is still there.
+        fun under(keyboard: Int) {
+            screen.runOnUiThread {
+                val ime = WindowInsetsCompat.Type.ime()
+                val now = WindowInsetsCompat.Builder().setInsets(ime, Insets.of(0, 0, 0, keyboard)).setVisible(ime, keyboard > 0).build()
+                ViewCompat.dispatchApplyWindowInsets(screen.activity.window.decorView, now)
+            }
+            until("the panel ends $keyboard above the edge") {
+                val (all, tab) = screen.onRoot().fetchSemanticsNode() to screen.onNode(hasText("Стикеры")).fetchSemanticsNode()
+                (all.size.height - keyboard - tab.boundsInRoot.bottom).takeIf { it in 0f..8 * all.layoutInfo.density.density }
+            }
+        }
+        under(0)
+        under(900)
+        type("Поиск", "")
+        see("Часто используемые")
+        under(900)
+        under(0)
+        type("Поиск", "влюбл")
+        gone("Часто используемые")
         tap(love)
         until("emoji in the field") { screen.onAllNodes(hasText("😍")).fetchSemanticsNodes().isNotEmpty().takeIf { it } }
         // The only emoji in the field brings up what goes with it, and the sticker goes instead.
@@ -75,8 +121,56 @@ class SmileTest : Stage() {
         val got = friend.hears(me) { it.content is Content.Sticker }.content as Content.Sticker
         assertEquals(fit.place.source to fit.place.number, Source.Ours(got.set) to got.number.toLong())
         until("empty field") { screen.onAllNodes(hasText("😍")).fetchSemanticsNodes().isEmpty().takeIf { it } }
-
+        // The chat is closed while the sticker waits its turn: the emoji does not stay as a draft.
+        tap(love)
+        until("draft") { session.draft(chat).words.text.takeIf { it == "😍" } }
+        val free = CountDownLatch(1)
+        core.scope.launch(core.lane) { free.await() }
+        tap(fit.about.spoken)
         tap("Клавиатура")
+        screen.runOnUiThread { core.back() }
+        gone("Смайлики")
+        free.countDown()
+        until("the second one") { (friend.messages(me, 9).count { it.content is Content.Sticker } == 2).takeIf { it } }
+        until("no draft") { session.draft(chat).words.text.isEmpty().takeIf { it } }
+        // And so does not the lock, nor does what was written there before the emoji come back.
+        session.keepDraft(chat, Words("раньше"))
+        tap("Борис")
+        until("the older draft") { screen.onAllNodes(hasText("раньше")).fetchSemanticsNodes().firstOrNull() }
+        val open = CountDownLatch(1)
+        core.scope.launch(core.lane) { open.await() }
+        type("Сообщение", "😍")
+        tap(fit.about.spoken)
+        screen.runOnUiThread { core.lock() }
+        open.countDown()
+        type("Пароль", PASSWORD)
+        tap("Открыть")
+        until("open again") { core.talks.value?.singleOrNull() }
+        until("the third one") { (friend.messages(me, 9).count { it.content is Content.Sticker } == 3).takeIf { it } }
+        assertEquals("", session.draft(chat).words.text)
+        // Until the draft has been read, the panel writes nothing over it either.
+        session.keepDraft(chat, Words("черновик"))
+        val read = CountDownLatch(1)
+        core.scope.launch(core.lane) { read.await() }
+        tap("Борис")
+        tap("Смайлики")
+        type("Поиск", "влюбл")
+        tap(love)
+        read.countDown()
+        until("the draft alone") { screen.onAllNodes(hasText("черновик")).fetchSemanticsNodes().firstOrNull() }
+        // What was offered for an emoji does not take away the words typed after it.
+        type("Сообщение", "😍")
+        see(fit.about.spoken)
+        screen.mainClock.autoAdvance = false
+        screen.onNode(hasSetTextAction() and hasContentDescription("Сообщение")).performTextReplacement("😍 и слова")
+        screen.onNode(hasContentDescription(fit.about.spoken)).performSemanticsAction(SemanticsActions.OnClick)
+        screen.mainClock.autoAdvance = true
+        see("😍 и слова")
+        tap("Клавиатура")
+        tap("Отправить")
+        friend.hears(me, "😍 и слова")
+        assertEquals(3, friend.messages(me, 9).count { it.content is Content.Sticker })
+
         hold("Смайлики")
         see("Little devil")
         shot("stickers")
@@ -88,6 +182,11 @@ class SmileTest : Stage() {
         see("Стикер из картинки")
         tap("Отправить")
         friend.hears(me) { (it.content as? Content.OwnSticker)?.ready == true }
+        // The system reads it, and the core does not.
+        choose("Стикер из картинки")
+        answer(saved("sun.bmp", bmp(80)))
+        tap("Отправить")
+        friend.hears(me) { (it.content as? Content.OwnSticker)?.run { ready && width == height } == true }
         choose("Стикер из картинки")
         answer(saved("no.png", "не картинка".toByteArray()))
         see("Фото повреждено")
@@ -190,6 +289,21 @@ class SmileTest : Stage() {
         answer(saved("My_sunsets__" + "0".repeat(30) + PACK, raw))
         see("Это не набор стикеров")
         back()
+        // Every part is in its place, and only the pixels are not: nothing of it is offered.
+        val torn = (8192 + 90 until raw.size).firstNotNullOf { at ->
+            raw.clone().also { it.fill(-1, at, at + 9) }.takeIf { runCatching { openPack(null, it).open(0) == null }.getOrDefault(false) }
+        }
+        tap("Добавить набор из файла")
+        answer(saved("torn$PACK", torn))
+        see("файл повреждён")
+        gone("Отправить в чат")
+        back()
+        fun sets() = core.session.value!!.messages(core.talks.value!!.single().id, 50).count { it.content is Content.Pack }
+        val had = sets()
+        choose("Файл")
+        answer(saved(openPack(null, torn).full() + PACK, torn))
+        see("файл повреждён")
+        assertEquals("nor does it go as a file", had, sets())
         // Chosen as a file it goes as a set.
         val before = friend.messages(me, 50).count { it.content is Content.Pack }
         choose("Файл")
@@ -200,6 +314,15 @@ class SmileTest : Stage() {
         val out = File(app.cacheDir, "saved")
         tap("Сохранить на телефон")
         answer(served(out))
+        see("Набор сохранён")
+        assertArrayEquals(raw, out.readBytes())
+        gone("Набор сохранён")
+        // The system has made the window anew while the place was being chosen.
+        out.delete()
+        tap("Сохранить на телефон")
+        val asked = until("the place") { shadowOf(screen.activity).nextStartedActivityForResult }.requestCode
+        screen.activityRule.scenario.recreate()
+        screen.runOnUiThread { screen.activity.activityResultRegistry.dispatchResult(asked, Activity.RESULT_OK, Intent().setData(served(out))) }
         see("Набор сохранён")
         assertArrayEquals(raw, out.readBytes())
         gone("Набор сохранён")
@@ -218,6 +341,9 @@ class SmileTest : Stage() {
         see("Ключ лежит под")
         assertTrue(screen.onAllNodes(hasText("ковриком", substring = true)).fetchSemanticsNodes().isEmpty())
         shot("hidden")
+        // A program that reads the screen can uncover it too.
+        val actions = screen.onNode(hasText("Ключ лежит под", substring = true), useUnmergedTree = true).fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        assertEquals(listOf("Показать скрытый текст"), actions.map { it.label })
         hold("Ключ лежит под")
         tap("Показать скрытый текст")
         see("ковриком")
@@ -256,9 +382,31 @@ class SmileTest : Stage() {
         type("Пункт", "Хлеб")
         see("1 из 32")
         shot("new-list")
-        tap("Отправить")
+        // Logged out in the middle of a word, it is there after the login.
+        // Locked before the letters have been drawn.
+        val line = screen.onNode(hasSetTextAction() and hasText("Хлеб")).fetchSemanticsNode().config[SemanticsActions.SetText]
+        screen.runOnUiThread {
+            assertTrue(line.action!!(AnnotatedString("Хлеб и соль")))
+            core.lock()
+        }
+        type("Пароль", PASSWORD)
+        tap("Открыть")
+        tap("Борис")
+        choose("Список")
+        see("Хлеб и соль")
+        // While it goes, nothing can be changed: it would be lost. What is typed right before it goes too, drawn or not.
+        val free = CountDownLatch(1)
+        core.scope.launch(core.lane) { free.await() }
+        val change = screen.onNode(hasSetTextAction() and hasText("Хлеб и соль")).fetchSemanticsNode().config[SemanticsActions.SetText]
+        val send = screen.onNode(hasText("Отправить") and hasClickAction()).fetchSemanticsNode().config[SemanticsActions.OnClick]
+        screen.runOnUiThread {
+            assertTrue(change.action!!(AnnotatedString("Соль")) && send.action!!())
+        }
+        screen.waitForIdle()
+        screen.onNode(hasText("Покупки")).assertIsNotEnabled()
+        free.countDown()
         val sent = friend.hears(me) { it.content is Content.Checklist }.content as Content.Checklist
-        assertEquals("Покупки" to listOf("Хлеб"), sent.list.title to sent.list.points)
+        assertEquals("Покупки" to listOf("Соль"), sent.list.title to sent.list.points)
 
         friend.sendPhoto(me, null, jpeg(sunset(400, 300)), false)
         friend.speak(me, 1.0)
@@ -267,11 +415,28 @@ class SmileTest : Stage() {
         screen.runOnUiThread { core.go(Page.About(chat)) }
         see("Аудио: 1")
         shot("shelves")
-        tap("Фото: 1")
+        // A disappearing one that was not seen in the chat is not shown here: its time would not start.
+        friend.setTimer(me, 3_600)
+        friend.sendPhoto(me, null, jpeg(sunset(400, 300)), false)
+        val come = { session.messages(chat, 1000).count { (it.content as? Content.Photo)?.ready == true } }
+        until("the second photo") { come().takeIf { it == 2 } }
+        assertEquals(1, session.gallery(chat).count { it.content is Content.Photo })
+        screen.runOnUiThread { core.visit(chat) }
+        until("its time has started") { session.messages(chat, 1000).none { it.unseen }.takeIf { it } }
+        screen.runOnUiThread { core.go(Page.About(chat)) }
+        see("Фото: 2")
+        friend.sendPhoto(me, null, jpeg(sunset(400, 300)), false)
+        until("the third photo") { come().takeIf { it == 3 } }
+        tap("Фото: 2")
         see("Что здесь отправляли")
         shot("gallery")
         tap("Файлы")
         see("Здесь пока ничего нет")
         back()
+        // Of a long letter a screen reader hears what is seen, and nothing of what is covered.
+        friend.sendText(me, null, "Начало **😀тайна** " + "слово ".repeat(900) + "конец")
+        screen.runOnUiThread { core.visit(chat) }
+        val heard = see("Начало ▒▒▒▒▒▒ слово").fetchSemanticsNode().config[SemanticsProperties.Text].first().text
+        assertTrue(heard, heard.endsWith("слово") && "конец" !in heard)
     }
 }

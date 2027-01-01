@@ -117,7 +117,7 @@ fun Modifier.emphasis(text: TextFieldState, words: Resources) = appendTextContex
  * the system would not let through.
  */
 fun Modifier.links(
-    links: List<Address>, laid: () -> TextLayoutResult?, hold: () -> Unit, covered: List<Mark> = emptyList(), uncover: () -> Unit = {}, open: (Address) -> Unit,
+    links: List<Address>, laid: () -> TextLayoutResult?, hold: () -> Unit, covered: List<Mark>, show: String, uncover: () -> Unit, open: (Address) -> Unit,
 ) = if (links.isEmpty() && covered.isEmpty()) this
 else pointerInput(links, covered) {
     detectTapGestures(onLongPress = { hold() }) { at ->
@@ -126,7 +126,10 @@ else pointerInput(links, covered) {
     }
 }
     // With more than 32 actions in one place Compose throws.
-    .semantics { customActions = links.take(20).map { CustomAccessibilityAction(it.address) { open(it); true } } }
+    .semantics {
+        val bare = if (covered.isEmpty()) emptyList() else listOf(CustomAccessibilityAction(show) { uncover(); true })
+        customActions = bare + links.take(20).map { CustomAccessibilityAction(it.address) { open(it); true } }
+    }
 
 private fun TextLayoutResult.link(at: Offset, links: List<Address>): Address? {
     // The place between two letters that is the nearest one: the finger is on one of them, or beside the text.
@@ -135,12 +138,15 @@ private fun TextLayoutResult.link(at: Offset, links: List<Address>): Address? {
     return links.find { letter >= it.start && letter < it.end }
 }
 
-/** The words of a link may say anything, so the person sees where it really leads. [said] comes when there is a notice to be seen. */
+/**
+ * The words of a link may say anything, so the person sees where it really leads. [said] comes when there is a notice to be
+ * seen, [chat] is the one with the link: only letters have links of ours.
+ */
 @Composable
-fun Leaving(link: Address, said: () -> Unit = {}, close: () -> Unit) {
+fun Leaving(link: Address, said: () -> Unit = {}, chat: Long? = null, close: () -> Unit) {
     val core = core
-    if (link.own) return LaunchedEffect(link) {
-        core.arrived = link.address
+    if (link.own && chat != null) return LaunchedEffect(link) {
+        core.go(Page.Follow(chat, link.address))
         close()
     }
     if (core.hidden) return

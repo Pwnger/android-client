@@ -11,7 +11,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
@@ -39,12 +38,12 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import com.pwnall.pwnger.R
+import com.pwnall.pwnger.qr
 import kotlin.math.hypot
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
-import com.pwnall.pwnger.R
-import com.pwnall.pwnger.qr
 import uniffi.msgr.isChannel
 
 /** The code assembles in a wave from the middle. Black on white in any theme: otherwise cameras cannot read it. */
@@ -84,7 +83,7 @@ fun Shared(link: String, shown: String = link) {
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     Code(shown)
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Second(stringResource(R.string.copy), icon = R.drawable.ic_content_copy) {
             scope.launch {
                 clipboard.setClipEntry(ClipData.newPlainText("", link).toClipEntry())
@@ -149,12 +148,12 @@ private fun Context.clip(): String? {
 
 /** An invitation or a channel link: from the clipboard, the camera or a picture. */
 @Composable
-fun OpenPage() {
+fun OpenPage(page: Page) {
     val core = core
     val context = LocalContext.current
     val words = LocalResources.current
     val work = rememberWork()
-    var link by remember { mutableStateOf("") }
+    var link by remember { mutableStateOf((page as? Page.Follow)?.link.orEmpty()) }
     var name by remember { mutableStateOf("") }
     // A code our camera took right from a screen: it verifies both at once.
     var seen by remember { mutableStateOf<String?>(null) }
@@ -162,7 +161,7 @@ fun OpenPage() {
         link = code
         seen = code.takeIf { live }
     }
-    LaunchedEffect(core.arrived) {
+    if (page == Page.Open) LaunchedEffect(core.arrived) {
         core.arrived?.let { link = it }
         core.arrived = null
     }
@@ -194,7 +193,7 @@ fun OpenPage() {
                     // An old link may lead to a chat that is hidden now: there is nothing to show, and that is not told.
                     listOf(id).filter { s.contacts().any { c -> c.id == id } || s.channels().any { c -> c.id == id } }
                     // Nor if it was hidden again meanwhile. Another link or a tap on a notification may have come first.
-                }?.let { if (link == sent && core.pages.last() == Page.Open) core.visit(it.firstOrNull().takeIf { core.veils == veils }) }
+                }?.let { if (link == sent && core.pages.last() == page) core.visit(it.firstOrNull().takeIf { core.veils == veils }) }
             }
         }
     }

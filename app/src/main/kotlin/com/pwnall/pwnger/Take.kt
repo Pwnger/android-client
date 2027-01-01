@@ -53,6 +53,9 @@ abstract class Take(val session: Session, val chat: Long) {
     /** Lives longer than the screen: what is recorded has to be written to the end. */
     var job: Job? = null
 
+    /** All of it lies in the chat already, and what is still done with it may be given up. */
+    var kept = false
+
     /** Records until stopped and closes the file. `false` — nothing could be recorded. */
     abstract suspend fun run(): Boolean
 

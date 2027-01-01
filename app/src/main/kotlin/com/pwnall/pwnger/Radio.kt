@@ -78,8 +78,8 @@ fun parseBeacon(data: ByteArray?): Pair<ULong, Int>? {
 fun beacon(own: ULong, psm: Int): ByteArray =
     ByteBuffer.allocate(10).putLong(own.toLong()).putShort(psm.toShort()).array()
 
-/** What the person must be asked for to exchange with neighbours. */
-val nearbyPermissions: List<String>
+/** What Bluetooth does not work without. */
+val radioPermissions: List<String>
     get() = buildList {
         if (Build.VERSION.SDK_INT >= 31) {
             add(Manifest.permission.BLUETOOTH_SCAN)
@@ -90,8 +90,11 @@ val nearbyPermissions: List<String>
             // permanent location access, which we do not want to ask for.
             add(Manifest.permission.ACCESS_FINE_LOCATION)
         }
-        if (Build.VERSION.SDK_INT >= 37) add(Manifest.permission.ACCESS_LOCAL_NETWORK)
     }
+
+/** What the person is asked for to exchange with neighbours. Each way needs only its own: [LinkService] looks after Wi-Fi. */
+val nearbyPermissions: List<String>
+    get() = if (Build.VERSION.SDK_INT >= 37) radioPermissions + Manifest.permission.ACCESS_LOCAL_NETWORK else radioPermissions
 
 /** Bluetooth stacks of different phones throw anything, even when being turned off. */
 inline fun quietly(work: () -> Unit) {
@@ -113,7 +116,7 @@ class Radio(private val context: Context, private val session: Session, private 
         while (true) {
             val began = TimeSource.Monotonic.markNow()
             try {
-                val radio = adapter?.takeIf { it.isEnabled && nearbyPermissions.all(context::allowed) }
+                val radio = adapter?.takeIf { it.isEnabled && radioPermissions.all(context::allowed) }
                 if (radio != null) {
                     // It ends by itself only to begin anew under another name.
                     try {

@@ -38,7 +38,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -221,16 +220,25 @@ fun ChecklistPage(page: Page.Checklist) {
         old.points.forEach { lines += next++ to it }
         ready = true
     }
-    val now = Listed(title.trim(), lines.map { it.second.trim() }.filter { it.isNotEmpty() })
-    val kept by rememberUpdatedState(now)
-    fun keep() = core.tell(core.lane) { s -> s.keepList(page.chat, kept.takeIf { it.title.isNotEmpty() || it.points.isNotEmpty() }) }
+    fun written() = Listed(title.trim(), lines.map { it.second.trim() }.filter { it.isNotEmpty() })
+    val now = written()
+    // Read anew each time: the last letters may not have been drawn yet.
+    fun kept() = written().takeIf { it.title.isNotEmpty() || it.points.isNotEmpty() }
+    fun keep() = kept().let { list -> core.tell(core.lane) { s -> s.keepList(page.chat, list) } }
     LaunchedEffect(now, ready) {
         if (!ready || sent) return@LaunchedEffect
+        core.listing = page.chat to ::kept
         delay(300)
         if (!sent) keep()
     }
     var left by remember { mutableStateOf(false) }
-    DisposableEffect(Unit) { onDispose { left = true; if (ready && !sent) keep() } }
+    DisposableEffect(Unit) {
+        onDispose {
+            left = true
+            if (ready && !sent) keep()
+            if (core.listing?.first == page.chat) core.listing = null
+        }
+    }
     // There is always an empty line at the end, until there is no more room.
     LaunchedEffect(ready, lines.lastOrNull()?.second?.isBlank(), lines.size) {
         if (ready && lines.lastOrNull()?.second?.isBlank() != true && lines.size < most) lines += next++ to ""
@@ -238,11 +246,11 @@ fun ChecklistPage(page: Page.Checklist) {
     Sheet(stringResource(R.string.new_checklist)) {
         if (!ready) return@Sheet Box(Modifier.fillMaxWidth(), Alignment.Center) { Waiting() }
         val longest = remember { longestPoint() }
-        Field(title, stringResource(R.string.list_title), action = ImeAction.Next, most = longest) { title = it }
+        Field(title, stringResource(R.string.list_title), action = ImeAction.Next, most = longest, enabled = !sent) { title = it }
         Column(Modifier.animateContentSize(), Arrangement.spacedBy(8.dp)) {
             for ((id, words) in lines.toList()) key(id) {
-                val end: @Composable (() -> Unit)? = if (words.isEmpty()) null else ({ Tap(R.drawable.ic_close, stringResource(R.string.remove_point)) { lines.removeAll { it.first == id } } })
-                Field(words, stringResource(R.string.point), action = ImeAction.Next, most = longest, end = end) { new ->
+                val end: @Composable (() -> Unit)? = if (words.isEmpty()) null else ({ Tap(R.drawable.ic_close, stringResource(R.string.remove_point), enabled = !sent) { lines.removeAll { it.first == id } } })
+                Field(words, stringResource(R.string.point), action = ImeAction.Next, most = longest, enabled = !sent, end = end) { new ->
                     val at = lines.indexOfFirst { it.first == id }
                     if (at >= 0) lines[at] = id to new
                 }
@@ -256,10 +264,13 @@ fun ChecklistPage(page: Page.Checklist) {
         val work = remember { Work(core.scope) }
         Main(stringResource(R.string.send), Modifier.fillMaxWidth(), now.points.isNotEmpty(), work.busy) {
             work.run {
-                if (core.pages.last() != page) return@run
+                // The last letters may not have been drawn yet.
+                val list = written()
+                if (core.pages.last() != page || list.points.isEmpty()) return@run
                 // From here on it is not kept again, whoever leaves the page meanwhile. If it cannot go, it is kept already.
                 sent = true
-                core.ask(core.lane) { it.keepList(page.chat, now); it.sendList(page.chat, page.to, now); true } ?: run {
+                core.listing = null
+                core.ask(core.lane) { it.keepList(page.chat, list); it.sendList(page.chat, page.to, list); true } ?: run {
                     sent = false
                     return@run
                 }

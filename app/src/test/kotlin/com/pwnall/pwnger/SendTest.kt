@@ -27,11 +27,15 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.core.net.toUri
 import com.pwnall.pwnger.ui.Page
 import com.pwnall.pwnger.ui.point
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
-import java.io.IOException
 import java.io.File
 import java.io.FileNotFoundException
+import java.io.IOException
+import java.io.InputStream
 import java.time.Duration
+import java.util.concurrent.CountDownLatch
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -69,8 +73,11 @@ private class Other : ContentProvider() {
 
     /** Its author did not think of such a question. */
     var strict = false
+
+    /** It does not answer until it is let go. */
+    var silent: CountDownLatch? = null
     override fun query(uri: Uri, columns: Array<String>?, b: String?, c: Array<String>?, d: String?) =
-        if (strict) throw IllegalArgumentException() else card?.also { card = null } ?: MatrixCursor(columns).apply { addRow(arrayOf<Any?>(uri.lastPathSegment, file(uri).second)) }
+        if (silent?.await() != null) null else if (strict) throw IllegalArgumentException() else card?.also { card = null } ?: MatrixCursor(columns).apply { addRow(arrayOf<Any?>(uri.lastPathSegment, file(uri).second)) }
 
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
         val copy = File.createTempFile("other", null, context!!.cacheDir).apply { writeBytes(file(uri).first ?: throw FileNotFoundException()) }
@@ -94,6 +101,12 @@ class SendTest : Stage() {
             attachInfo(app, ProviderInfo().apply { authority = "other.program" })
             ShadowContentResolver.registerProviderInternal("other.program", this)
         }
+    }
+
+    /** Another program gives us something. */
+    private fun share(intent: Intent) {
+        screen.activityRule.scenario.onActivity { androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(it, intent) }
+        screen.waitForIdle()
     }
 
     private fun content(name: String, bytes: ByteArray?, size: Long? = bytes?.size?.toLong(), type: String = "application/octet-stream"): Uri {
@@ -203,7 +216,7 @@ class SendTest : Stage() {
         val file = content("kept.bin", ByteArray(5))
         fun about(vararg said: Pair<String, Any?>): Offered {
             other.card = MatrixCursor(said.map { it.first }.toTypedArray()).apply { addRow(said.map { it.second }) }
-            return app.contentResolver.about(file)
+            return runBlocking { core.about(file) }
         }
         about(OpenableColumns.SIZE to 7L, OpenableColumns.DISPLAY_NAME to "a.txt").run { assertEquals("a.txt" to 7L, name to size) }
         // The size it keeps to itself is seen from the file.
@@ -271,6 +284,75 @@ class SendTest : Stage() {
         tap("Удалить")
         gone("план.txt")
         assertTrue(letters().none { (it.content as? Content.File)?.name == "план.txt" })
+    }
+
+    @Test
+    fun `a cloud that is silent does not hold up what comes after it`() {
+        enter()
+        val (friend, me) = meet("Борис")
+        val closed = CountDownLatch(1)
+        val silent = content("облако.bin", ByteArray(9))
+        shadowOf(app.contentResolver).registerInputStream(silent, object : InputStream() {
+            override fun read(): Int {
+                closed.await()
+                throw IOException()
+            }
+
+            override fun close() = closed.countDown()
+        })
+        choose("Файл")
+        answer(silent)
+        until("the copying") { core.studio.makings.singleOrNull() }
+        tap("Отмена")
+        choose("Файл")
+        answer(content("рядом.bin", ByteArray(9)))
+        friend.hears(me) { (it.content as? Content.File)?.run { ready && name == "рядом.bin" } == true }
+        // Another one does not even open.
+        val open = CountDownLatch(1)
+        val shut = content("туча.bin", ByteArray(9))
+        shadowOf(app.contentResolver).registerInputStreamSupplier(shut) {
+            open.await()
+            ByteArrayInputStream(ByteArray(9))
+        }
+        choose("Файл")
+        answer(shut)
+        until("the opening") { core.studio.makings.singleOrNull() }
+        tap("Отмена")
+        choose("Файл")
+        answer(content("ещё рядом.bin", ByteArray(9)))
+        friend.hears(me) { (it.content as? Content.File)?.run { ready && name == "ещё рядом.bin" } == true }
+        open.countDown()
+        // A third one does not even say its name: it goes without that.
+        val word = CountDownLatch(1)
+        other.silent = word
+        choose("Файл")
+        answer(content("немая.bin", ByteArray(9)))
+        friend.hears(me) { (it.content as? Content.File)?.run { ready && name == "немая.bin" } == true }
+        // So does one that another program has shared.
+        share(Intent(Intent.ACTION_SEND).setType("*/*").putExtra(Intent.EXTRA_STREAM, content("чужая.bin", ByteArray(9))))
+        see("Кому отправить")
+        tap("Борис")
+        tap("Отправить")
+        friend.hears(me) { (it.content as? Content.File)?.run { ready && name == "чужая.bin" } == true }
+        other.silent = null
+        word.countDown()
+        // Whoever has given it up need not hear that it has failed.
+        assertTrue(screen.onAllNodes(hasText("Файл не прочитался или не записался")).fetchSemanticsNodes().isEmpty())
+        // A fourth one does not let us see whether it is a photo: then it does not go at all, and the person is told.
+        val look = CountDownLatch(1)
+        val mist = content("туман.bin", ByteArray(9))
+        shadowOf(app.contentResolver).registerInputStreamSupplier(mist) {
+            look.await()
+            ByteArrayInputStream(ByteArray(9))
+        }
+        share(Intent(Intent.ACTION_SEND).setType("*/*").putExtra(Intent.EXTRA_STREAM, mist))
+        see("Кому отправить")
+        tap("Борис")
+        tap("Отправить")
+        see("Файл не прочитался или не записался")
+        assertEquals(Page.Share, core.pages.last())
+        look.countDown()
+        assertTrue(letters().none { (it.content as? Content.File)?.name == "туман.bin" })
     }
 
     @Test
@@ -378,10 +460,6 @@ class SendTest : Stage() {
         enter()
         val (friend, me) = meet("Борис")
         back()
-        fun share(intent: Intent) {
-            screen.activityRule.scenario.onActivity { androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(it, intent) }
-            screen.waitForIdle()
-        }
         // A path instead of an address could point to a file of our own. What came before it does not go in its place.
         share(Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, "прежнее"))
         see("Кому отправить")
@@ -460,6 +538,47 @@ class SendTest : Stage() {
         tap("Борис")
         tap("Отправить")
         until("video is prepared, not sent as a file") { core.pages.last() as? Page.Prepare }
+        // Nobody has said it: the file itself does.
+        share(Intent(Intent.ACTION_SEND).setType("*/*").putExtra(Intent.EXTRA_STREAM, content("film1.mp4", ByteArray(100))))
+        see("Кому отправить")
+        tap("Борис")
+        tap("Отправить")
+        until("the other video is prepared too") { (core.pages.last() as? Page.Prepare)?.takeIf { it.file.lastPathSegment == "film1.mp4" } }
+        // It cannot be looked into just now, but the name says what it is.
+        for (vague in listOf("application/octet-stream", "*/*")) {
+            share(Intent(Intent.ACTION_SEND).setType("*/*").putExtra(Intent.EXTRA_STREAM, content("поход.MOV", ByteArray(100), type = vague)))
+            see("Кому отправить")
+            tap("Борис")
+            tap("Отправить")
+            see("Этот телефон не может это воспроизвести")
+            gone("Этот телефон не может это воспроизвести")
+            assertTrue(letters().none { it.content is Content.File })
+        }
+        // A sound under such a name is no video, and the program says so.
+        share(Intent(Intent.ACTION_SEND).setType("*/*").putExtra(Intent.EXTRA_STREAM, content("запись.3gp", ByteArray(100), type = "audio/3gpp")))
+        see("Кому отправить")
+        tap("Борис")
+        tap("Отправить")
+        until("the sound goes as a file") { letters().firstOrNull { it.content is Content.File } }
+        // So is a text, though Android takes this ending for a film.
+        share(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_STREAM, content("main.ts", ByteArray(100), type = "text/plain")))
+        see("Кому отправить")
+        tap("Борис")
+        tap("Отправить")
+        until("the text goes as a file") { letters().firstOrNull { (it.content as? Content.File)?.name == "main.ts" } }
+        // A big one is asked about here as well.
+        share(Intent(Intent.ACTION_SEND).setType("*/*").putExtra(Intent.EXTRA_STREAM, content("архив.zip", ByteArray(100), 100L shl 20)))
+        see("Кому отправить")
+        tap("Борис")
+        tap("Отправить")
+        see("Большой файл")
+        tap("Отмена")
+        gone("Большой файл")
+        assertTrue(letters().none { (it.content as? Content.File)?.name == "архив.zip" })
+        tap("Борис")
+        tap("Отправить")
+        tap("Всё равно отправить")
+        until("the big file goes") { letters().firstOrNull { (it.content as? Content.File)?.name == "архив.zip" } }
 
         // The chat under it goes away: what was shared still waits for another one, and the page of another chat stays.
         core.visit(only.id)

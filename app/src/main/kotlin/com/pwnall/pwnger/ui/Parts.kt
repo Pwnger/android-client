@@ -452,6 +452,7 @@ fun Field(
     wraps: Boolean = false,
     below: String? = null,
     most: Int = Int.MAX_VALUE,
+    enabled: Boolean = true,
     end: @Composable (() -> Unit)? = null,
     change: (String) -> Unit,
 ) {
@@ -469,6 +470,7 @@ fun Field(
             if (now.text != before) change(now.text)
         },
         modifier.fillMaxWidth(),
+        enabled,
         label = { Text(label) },
         trailingIcon = end,
         supportingText = below?.let { { Text(it) } },

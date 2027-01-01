@@ -24,8 +24,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -48,11 +50,11 @@ import androidx.compose.ui.unit.dp
 import androidx.core.location.LocationListenerCompat
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleStartEffect
+import com.pwnall.pwnger.R
+import com.pwnall.pwnger.allowed
 import java.util.Locale
 import kotlin.math.ceil
 import kotlinx.coroutines.delay
-import com.pwnall.pwnger.R
-import com.pwnall.pwnger.allowed
 import uniffi.msgr.Content
 
 private val RIGHTS = arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
@@ -160,7 +162,7 @@ fun Locating(chat: Long, send: (Location, Boolean) -> Unit, close: () -> Unit) {
                 on -> stringResource(R.string.locating)
                 else -> stringResource(R.string.spot_off)
             }
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(16.dp)) {
                 AnimatedContent(text, label = "accuracy") { Text(it, Modifier.fillMaxWidth(), textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyLarge) }
                 // Not `Cards`: its changing size and the size of this window would chase each other forever.
                 if (core.mayVanish(chat)) Box(Modifier.clip(MaterialTheme.shapes.extraLarge)) {
@@ -201,7 +203,7 @@ fun Pin(at: Content.Spot, hold: () -> Unit) {
         confirmButton = { Quiet(stringResource(R.string.close)) { choosing = false } },
         title = { Text(stringResource(R.string.open_map)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.no_maps))
                 for ((name, address) in sites(at)) Second(name, Modifier.fillMaxWidth()) {
                     choosing = false

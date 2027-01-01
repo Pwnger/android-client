@@ -188,6 +188,7 @@ import uniffi.msgr.Standing
 import uniffi.msgr.StickerFit
 import uniffi.msgr.StickerPlace
 import uniffi.msgr.Tale
+import uniffi.msgr.Turned
 import uniffi.msgr.usualReactions
 
 /** How many messages to show at once and how many to add when scrolling up. */
@@ -216,7 +217,7 @@ val Talk.ready
     }
 
 /** What goes on in the chat besides the messages themselves. */
-private class Desk(at: Long?, private val chat: Long, private val studio: Studio, val whole: SnapshotStateSet<Long>, open: MutableState<Panel?>) {
+private class Desk(at: Long?, val chat: Long, private val studio: Studio, val whole: SnapshotStateSet<Long>, open: MutableState<Panel?>) {
     /** The message being answered. */
     var reply
         get() = studio.replies[chat]
@@ -367,13 +368,16 @@ private fun Seek(chat: Long, desk: Desk) {
     val all = found.orEmpty()
     LaunchedEffect(chosen) { chosen?.let { desk.aim = it } }
     val place = all.indexOf(chosen).coerceAtLeast(0)
-    SeekBar(desk.sought, desk::close) {
-        if (found != null) Text(
-            if (all.isEmpty()) stringResource(R.string.not_found) else "${place + 1}/${all.size}",
-            Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.labelLarge,
-        )
-        Tap(R.drawable.ic_keyboard_arrow_down, stringResource(R.string.older), Modifier.graphicsLayer { rotationZ = 180f }, place < all.lastIndex) { chosen = all[place + 1] }
-        Tap(R.drawable.ic_keyboard_arrow_down, stringResource(R.string.newer), enabled = place > 0) { chosen = all[place - 1] }
+    val spoken = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+    Column(Modifier.background(MaterialTheme.colorScheme.surface)) {
+        SeekBar(desk.sought, desk::close) {
+            if (all.isEmpty()) return@SeekBar
+            Text("${place + 1}/${all.size}", spoken, style = MaterialTheme.typography.labelLarge)
+            Tap(R.drawable.ic_keyboard_arrow_down, stringResource(R.string.older), Modifier.graphicsLayer { rotationZ = 180f }, place < all.lastIndex) { chosen = all[place + 1] }
+            Tap(R.drawable.ic_keyboard_arrow_down, stringResource(R.string.newer), enabled = place > 0) { chosen = all[place - 1] }
+        }
+        // Under the field: beside it, large letters would leave no room for what is typed.
+        if (found?.isEmpty() == true) Text(stringResource(R.string.not_found), spoken.fillMaxWidth().padding(16.dp, 0.dp, 16.dp, 12.dp), style = MaterialTheme.typography.labelLarge)
     }
 }
 
@@ -423,16 +427,20 @@ fun news(rows: List<Item>, now: List<Long>, before: Set<Long>, low: Long?): Bool
     fun place(seq: Long?) = rows.indexOfFirst { it.letter.seq == seq }
     val due = rows.any { (m) ->
         val over = m.content.savable || m.content.seen || m.fate == Fate.FAILED || m.fate == Fate.CANCELLED
-        m.seq in now && !m.outgoing && m.lasts > 0 && m.dueMs == null && over
+        m.seq in now && m.unseen && over
     }
     return due || now.any { it !in before } || place(now.first()) < place(low)
 }
+
+/** Somebody's disappearing letter whose time has not started. */
+val Letter.unseen get() = !outgoing && lasts > 0 && dueMs == null
 
 /** The file whose picture is kept in memory. */
 private val Content.look get() = (this as? Content.Photo)?.blob ?: (this as? Content.OwnSticker)?.blob
 
 /** Nothing has to come after such a letter before it can be read. */
-private val Content.seen get() = this is Content.Text || this is Content.Spot || this is Content.Checklist || this is Content.Sticker || (this as? Content.OwnSticker)?.ready == true
+private val Content.seen get() = this is Content.Text || this is Content.Spot || this is Content.Checklist || this is Content.Sticker ||
+    (this as? Content.OwnSticker)?.ready == true || (this as? Content.Pack)?.ready == true
 
 /** A finger may break it off: then the list stays where the person wants it, and the way is over all the same. */
 private suspend fun LazyListState.jump(place: Int, inset: Int = 0) = try {
@@ -870,6 +878,18 @@ private fun Palette(m: Letter, chat: Long, reacts: Boolean, reply: (() -> Unit)?
                     close()
                 }
                 val text = m.content as? Content.Text
+                if (text != null && !m.outgoing && m.tale?.reaction != true) {
+                    val back = m.turned == Turned.TRANSLATED
+                    Tap(if (back) R.drawable.ic_undo else R.drawable.ic_translate, stringResource(if (back) R.string.show_original else R.string.translate)) {
+                        core.scope.launch {
+                            if (back) core.ask { it.showOriginal(chat, m.seq, true) }
+                            // Nothing has been downloaded yet: it is asked for on that page and nowhere else.
+                            else if (core.ask { it.readable() }?.isEmpty() == true) core.go(Page.Tongues)
+                            else core.ask { it.translate(chat, m.seq) }
+                        }
+                        close()
+                    }
+                }
                 if (text?.words?.marks?.any { it.hidden } == true && m.seq !in desk.bare) Tap(R.drawable.ic_visibility, stringResource(R.string.show_hidden)) { desk.bare += m.seq; close() }
                 val words = text?.words?.text ?: (m.content as? Content.Spot)?.point ?: (m.content as? Content.Checklist)?.list?.lines
                 if (words != null) {
@@ -936,7 +956,7 @@ private fun Worded(m: Letter, body: Content.Text, desk: Desk, hold: () -> Unit) 
     // The finger is followed by an older run of this function: both have to see the same layout.
     val laid = remember { arrayOfNulls<TextLayoutResult>(1) }
     var leaving by remember { mutableStateOf<Address?>(null) }
-    leaving?.let { Leaving(it) { leaving = null } }
+    leaving?.let { Leaving(it, chat = desk.chat) { leaving = null } }
     val cut = body.short?.takeIf { m.seq !in desk.whole }
     val said = cut ?: body.words
     val hidden = remember(said) { said.marks.filter { it.hidden } }
@@ -946,13 +966,12 @@ private fun Worded(m: Letter, body: Content.Text, desk: Desk, hold: () -> Unit) 
     val show = stringResource(R.string.show_hidden)
     val uncover = { desk.bare += m.seq }
     val text: @Composable () -> Unit = {
-        val place = Modifier.padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 5.dp).links(links, { laid[0] }, hold, covered, uncover) { leaving = it }
-        val quiet = if (covered.isEmpty()) Modifier else Modifier.clearAndSetSemantics {
-            this.text = AnnotatedString(body.veiled)
-            customActions = listOf(CustomAccessibilityAction(show) { uncover(); true })
-        }
+        val place = Modifier.padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 5.dp).links(links, { laid[0] }, hold, covered, show, uncover) { leaving = it }
+        // By signs, not by units: one that is covered may take less room than it took itself.
+        val veiled = { if (cut == null) body.veiled else body.veiled.run { substring(0, offsetByCodePoints(0, cut.text.codePointCount(0, cut.text.length))) } }
+        val quiet = if (covered.isEmpty()) Modifier else Modifier.clearAndSetSemantics { this.text = AnnotatedString(veiled()) }
         Text(
-            marked(said.text, desk.sought.string.trim(), said.marks, links), place.then(quiet).veiled(hidden, covered.isNotEmpty()) { laid[0] },
+            marked(said.text, desk.sought.string.trim(), said.marks, links), place.turns(m.turned).then(quiet).veiled(hidden, covered.isNotEmpty()) { laid[0] },
             onTextLayout = { laid[0] = it }, style = MaterialTheme.typography.bodyLarge,
         )
     }
@@ -987,12 +1006,22 @@ private fun Worded(m: Letter, body: Content.Text, desk: Desk, hold: () -> Unit) 
     }
 }
 
+/** Other words have taken the place of these: they come out of a mist. */
+@Composable
+private fun Modifier.turns(now: Turned): Modifier {
+    val before = remember { arrayOf(now) }
+    val clear = remember(now) { Animatable(if (before[0] == now) 1f else 0f).also { before[0] = now } }
+    LaunchedEffect(clear) { clear.animateTo(1f, spring(1f, 120f)) }
+    return graphicsLayer { alpha = clear.value }
+}
+
 @Composable
 fun Foot(m: Letter, modifier: Modifier) = Row(
     modifier.padding(start = 10.dp, end = 8.dp, top = 1.dp, bottom = 3.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically,
 ) {
     val color = MaterialTheme.colorScheme.onSurfaceVariant
     if (m.lasts > 0) Ring(m, color)
+    if (m.turned == Turned.TRANSLATED) Glyph(R.drawable.ic_translate, Modifier.size(13.dp), stringResource(R.string.translated), color)
     if (m.missed > 0) Text(stringResource(R.string.missed, m.missed), color = color, style = MaterialTheme.typography.labelSmall)
     val time = DateUtils.formatDateTime(LocalContext.current, m.timeMs, DateUtils.FORMAT_SHOW_TIME)
     Text(time, color = color, style = MaterialTheme.typography.labelSmall)
@@ -1167,14 +1196,14 @@ private fun Bottom(talk: Talk, player: Player, cinema: Cinema, desk: Desk, take:
     }
     // Where nobody can write now, there is nothing to choose for.
     LaunchedEffect(mode) { if (mode != Mode.Write) desk.shut() }
-    fun stick(at: StickerPlace, instead: Boolean) = sending.run {
+    fun stick(at: StickerPlace, instead: String?) = sending.run {
         val (to, now) = desk.reply?.seq to text.words
-        // The second tap of a double one: the emoji has gone already.
-        if (instead && now.text.isBlank()) return@run
-        core.ask(core.lane) { it.sendSticker(talk.id, to, at); true } ?: return@run
+        // Something else has been typed since it was offered, or it is the second tap of a double one and the emoji has gone.
+        if (instead != null && now.text != instead) return@run
+        if (!core.stick(talk.id, to, at, now.takeIf { instead != null })) return@run
         if (desk.reply?.seq == to) desk.reply = null
         // It goes instead of the emoji that has brought it up.
-        if (instead && text.words == now) text.clearText()
+        if (instead != null && text.words == now) text.clearText()
     }
     Surface(color = MaterialTheme.colorScheme.background) { Column {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
@@ -1183,14 +1212,14 @@ private fun Bottom(talk: Talk, player: Player, cinema: Cinema, desk: Desk, take:
                 for (making in studio.makings) if (making.chat == talk.id) key(making) { Preparing(making) }
             }
             Replying(talk, desk)
-            val fits by produceState(emptyList<StickerFit>(), ready, core.sets) {
+            val fits by produceState("" to emptyList<StickerFit>(), ready, core.sets) {
                 // No emoji is longer: there is nothing to ask about.
-                snapshotFlow { text.string.takeIf { ready && it.length <= 40 }.orEmpty() }.collectLatest { now -> value = if (now.isBlank()) emptyList() else core.ask { it.matchingStickers(now) }.orEmpty() }
+                snapshotFlow { text.string.takeIf { ready && it.length <= 40 }.orEmpty() }.collectLatest { now -> value = now to (if (now.isBlank()) emptyList() else core.ask { it.matchingStickers(now) }.orEmpty()) }
             }
             // While the row goes away it keeps what it showed.
             var offered by remember { mutableStateOf(fits) }
-            if (fits.isNotEmpty()) offered = fits
-            Appear(mode == Mode.Write && fits.isNotEmpty()) { key(offered) { Matching(offered) { stick(it, true) } } }
+            if (fits.second.isNotEmpty()) offered = fits
+            Appear(mode == Mode.Write && fits.second.isNotEmpty()) { key(offered.second) { Matching(offered.second) { stick(it, offered.first) } } }
             val slide = (slideInVertically { it / 2 } + fadeIn()) togetherWith (slideOutVertically { it / 2 } + fadeOut())
             AnimatedContent(mode.takeIf { it == Mode.Answer || it == Mode.Silent }, transitionSpec = { slide }, label = "bottom") { closed ->
                 when (closed) {
@@ -1212,8 +1241,8 @@ private fun Bottom(talk: Talk, player: Player, cinema: Cinema, desk: Desk, take:
         }
         Tray(desk.panel, desk.typing, desk.recalled) { panel ->
             Pages(panel, { desk.panel = it }) {
-                if (panel == Panel.Smiles) Board(Modifier.fillMaxSize(), hunt = { desk.typing = it }, end = { Tap(R.drawable.ic_backspace, stringResource(R.string.erase_sign)) { text.rub() } }, choose = text::insert)
-                else Stickers(Modifier.fillMaxSize()) { stick(it, false) }
+                if (panel == Panel.Smiles) Board(Modifier.fillMaxSize(), hunt = { desk.typing = it }, end = { Tap(R.drawable.ic_backspace, stringResource(R.string.erase_sign)) { if (ready) text.rub() } }, choose = { if (ready) text.insert(it) })
+                else Stickers(Modifier.fillMaxSize()) { stick(it, null) }
             }
         }
     } }

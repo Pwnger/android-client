@@ -147,6 +147,9 @@ class Player(private val context: Context, private val scope: CoroutineScope) {
         private set
     private var job: Job? = null
 
+    /** How many sounds were asked for: one that is over must not stop the next. */
+    private var turn = 0
+
     fun stop() {
         job?.cancel()
         playing = null
@@ -155,24 +158,30 @@ class Player(private val context: Context, private val scope: CoroutineScope) {
     /** Fetches the sound itself: `stop` then also interrupts the reading from the database. */
     fun play(blob: Long, load: suspend () -> ByteArray?) {
         stop()
+        val (before, now) = job to ++turn
+        val halt = { if (turn == now) stop() }
         playing = blob
         ended = false
         progress = 0f
         job = scope.launch {
+            // Until it has given the sound back, the system would take ours away in its name.
+            before?.join()
             // The screen is not drawn in the background, so nobody else would stop it when the app is locked there.
             val locked = launch {
                 context.core.session.first { it == null }
-                stop()
+                halt()
             }
-            val whole = load()?.let { sound(it) } == true
+            val whole = load()?.let { sound(it, halt) } == true
             locked.cancel()
-            ended = whole
-            playing = null
+            if (turn == now) {
+                ended = whole
+                playing = null
+            }
         }
     }
 
     /** `false` — it could not sound to its end. */
-    private suspend fun sound(sound: ByteArray): Boolean {
+    private suspend fun sound(sound: ByteArray, halt: () -> Unit): Boolean {
         val format = AudioFormat.Builder()
             .setSampleRate(RATE)
             .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
@@ -180,11 +189,11 @@ class Player(private val context: Context, private val scope: CoroutineScope) {
             .build()
         val audio = context.getSystemService(AudioManager::class.java)
         // A call or another player: Android 10 and 11 would let us talk over it.
-        val focus = focus(::stop)
+        val focus = focus(halt)
         if (!audio.gives(focus)) return false
         // The headphones have gone: the rest is not for everyone around.
         val aloud = object : BroadcastReceiver() {
-            override fun onReceive(context: Context, intent: Intent) = stop()
+            override fun onReceive(context: Context, intent: Intent) = halt()
         }
         var made: AudioTrack? = null
         try {

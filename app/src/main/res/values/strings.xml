@@ -83,6 +83,7 @@
     <string name="fading">Disappearing messages</string>
     <string name="fading_about">New messages will be erased for everyone: your own after this time since sending, others after reading. This does not stop a screenshot or a copy.</string>
     <string name="fading_led">The leader sets the time for everyone</string>
+    <string name="fading_letter">Disappearing message</string>
     <string name="fading_off">Disappearing messages are off</string>
     <string name="fading_on">Disappearing messages: %s</string>
     <string name="failed">not delivered</string>
@@ -644,4 +645,26 @@
         <item quantity="one">%d sticker</item>
         <item quantity="other">%d stickers</item>
     </plurals>
+    <string name="translation">Translation</string>
+    <string name="translation_line">Letters in your language</string>
+    <string name="translation_about">Letters in other languages are translated on this phone. Nobody else sees them: neither the letter nor the translation leaves it.</string>
+    <string name="tongue_own">Your language</string>
+    <string name="tongue_own_about">Letters are translated into it</string>
+    <string name="tongue_choose">Choose</string>
+    <string name="tongue_others">Languages of others</string>
+    <string name="tongue_others_about">Then choose the language of a chat on the page of the contact: its last 20 letters and all new ones will be translated as you read them. Any other letter is translated by hand: hold it and press “Translate”. “Show original” is in the same place.</string>
+    <string name="tongue_add">Add a language</string>
+    <string name="tongue_find">Find a language</string>
+    <string name="tongue_waits">Goes on as soon as there is a connection to Tor.</string>
+    <string name="tongue_take">%s will be downloaded through Tor from a site of Mozilla, the makers of Firefox. The site sees that somebody in the Tor network takes this language, and not who. This is the only time the app turns to a site.</string>
+    <string name="tongue_take_nothing">Nothing has to be downloaded for it.</string>
+    <string name="tongue_remove">Delete: %s</string>
+    <string name="tongue_remove_about">The files of the language will be deleted. What has been translated stays. You can download them again at any time.</string>
+    <string name="tongue_set_up">Set up translation</string>
+    <string name="tongue_set_up_about">Choose your language and the languages of others</string>
+    <string name="translate_from">Translate letters from</string>
+    <string name="translate">Translate</string>
+    <string name="translated">Translated</string>
+    <string name="show_original">Show original</string>
+    <string name="size_of">%1$s of %2$s</string>
 </resources>

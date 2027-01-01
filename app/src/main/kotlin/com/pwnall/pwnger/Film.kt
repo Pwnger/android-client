@@ -533,11 +533,11 @@ class Filmer(private val context: Context, session: Session, chat: Long, private
     }
 
     private suspend fun close(presses: List<Press>, mic: AudioRecord?, threads: List<HandlerThread>, reel: Reel?, input: Surface?) = withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
-        // The threads first: they still hold buffers of the codecs.
+        // The threads first, however slow the database is: they still hold buffers of the codecs and write into the file.
         quietly { mic?.stop() }
         threads.forEach {
             it.quitSafely()
-            it.join(1_000)
+            it.join()
         }
         mic?.release()
         presses.forEach { quietly { it.codec.stop() }; it.codec.release() }

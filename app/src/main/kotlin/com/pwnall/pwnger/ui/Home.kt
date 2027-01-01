@@ -187,7 +187,8 @@ fun Resources.about(ours: Boolean, tale: Tale) = getString(
 )
 
 fun Resources.summary(m: Letter): String {
-    val what = gist(m.content)
+    // Read here, it would not begin to disappear.
+    val what = if (!m.outgoing && m.lasts > 0 && m.dueMs == null) getString(R.string.fading_letter) else gist(m.content)
     m.tale?.let { return "${about(m.outgoing, it)}: $what" }
     if (m.content == Content.Joined || m.content == Content.Left || m.content is Content.Timer || m.content is Content.Called) return what
     val who = if (m.outgoing) getString(R.string.you) else m.from
@@ -402,14 +403,17 @@ private fun Hide(chat: Long, close: () -> Unit) {
     var trouble by remember { mutableStateOf("") }
     fun hide() {
         val least = shortestHidden()
+        // What has been compared is what hides the chat, whatever is typed meanwhile.
+        val typed = password.string
+        val secret = typed.trim()
         trouble = when {
-            password.string.trim().let { it.codePointCount(0, it.length) } < least -> words.getString(R.string.hidden_short, least)
-            password.string != again.string -> words.getString(R.string.password_differs)
+            secret.codePointCount(0, secret.length) < least -> words.getString(R.string.hidden_short, least)
+            typed != again.string -> words.getString(R.string.password_differs)
             else -> ""
         }
         if (trouble.isNotEmpty()) return
         work.run {
-            core.ask { it.hide(chat, password.string.trim()) } ?: return@run
+            core.ask { it.hide(chat, secret) } ?: return@run
             core.concealed++
             core.say(words.getString(R.string.hidden_now))
             close()

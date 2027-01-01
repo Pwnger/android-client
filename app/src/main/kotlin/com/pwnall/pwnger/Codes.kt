@@ -26,8 +26,12 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import uniffi.msgr.StickerPack
+import uniffi.msgr.Trouble
 import uniffi.msgr.bridges
+import uniffi.msgr.heaviestPack
 import uniffi.msgr.isChannel
+import uniffi.msgr.openPack
 
 private const val SIDE = 2048
 private const val LARGEST = 64 shl 20
@@ -80,12 +84,21 @@ fun findQr(files: ContentResolver, uri: Uri): String? {
   * are first scaled down by the system: otherwise decoding would take hundreds of megabytes.
  */
 @Throws(IOException::class)
-fun readPhoto(files: ContentResolver, uri: Uri): ByteArray {
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    files.read(uri).use { BitmapFactory.decodeStream(it, null, bounds) }
-    val known = bounds.outMimeType in setOf("image/jpeg", "image/png", "image/webp")
-    if (known && maxOf(bounds.outWidth, bounds.outHeight) <= SIDE) return readFile(files, uri)
-    return jpeg(shrunk(files, uri))
+fun photoOf(files: ContentResolver, uri: Uri): ByteArray {
+    val seen = files.glance(uri)
+    val known = seen.outMimeType in setOf("image/jpeg", "image/png", "image/webp")
+    return if (known && maxOf(seen.outWidth, seen.outHeight) <= SIDE) files.read(uri).whole() else jpeg(shrunk(files, uri))
+}
+
+/** The kind and the size of a picture, without reading all of it. */
+@Throws(IOException::class)
+fun ContentResolver.glance(uri: Uri) = BitmapFactory.Options().apply { inJustDecodeBounds = true }.also { seen -> read(uri).use { BitmapFactory.decodeStream(it, null, seen) } }
+
+/** A picture for a sticker, whole: it may move. What the core does not read, such as HEIC, is made anew by the system. */
+@Throws(IOException::class)
+fun stickerOf(files: ContentResolver, uri: Uri): ByteArray {
+    val other = files.glance(uri).outMimeType !in setOf(null, "image/gif", "image/jpeg", "image/png", "image/webp")
+    return if (other) ByteArrayOutputStream().also { shrunk(files, uri).compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray() else files.read(uri).whole()
 }
 
 fun jpeg(photo: Bitmap): ByteArray = ByteArrayOutputStream().also { photo.compress(Bitmap.CompressFormat.JPEG, 95, it) }.toByteArray()
@@ -128,16 +141,25 @@ class Oversize : IOException("too large")
 
 /** A file from outside: the size is checked while reading, not taken on trust. */
 @Throws(IOException::class)
-fun readFile(files: ContentResolver, uri: Uri): ByteArray {
-    val out = ByteArrayOutputStream()
-    files.read(uri).use { from ->
-        val piece = ByteArray(64 shl 10)
-        while (true) {
-            val got = from.read(piece)
-            if (got < 0) break
-            out.write(piece, 0, got)
-            if (out.size() > LARGEST) throw Oversize()
-        }
+fun InputStream.pour(to: OutputStream, most: Int = LARGEST) = use { from ->
+    val piece = ByteArray(64 shl 10)
+    var left = most
+    while (true) {
+        val got = from.read(piece)
+        if (got < 0) break
+        left -= got
+        if (left < 0) throw Oversize()
+        to.write(piece, 0, got)
     }
-    return out.toByteArray()
+}
+
+@Throws(IOException::class)
+fun InputStream.whole(most: Int = LARGEST): ByteArray = ByteArrayOutputStream().also { pour(it, most) }.toByteArray()
+
+/** A set of stickers from a file with this [name]. */
+@Throws(IOException::class, Trouble::class)
+fun InputStream.pack(name: String): StickerPack {
+    // No set is that large, and the core says so.
+    val raw = try { whole(heaviestPack()) } catch (_: Oversize) { ByteArray(0) }
+    return openPack(name, raw)
 }

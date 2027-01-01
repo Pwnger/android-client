@@ -122,7 +122,12 @@ class LinkTest : Stage() {
         gone("•".repeat(PASSWORD.length))
         power.turnScreenOn(true)
 
-        // After a reboot there are no keys: we remind to open.
+        // After a reboot there are no keys: we remind to open, unless no notifications are wanted.
+        core.settings.notify = false
+        val before = titles().size
+        BootReceiver().onReceive(app, Intent(Intent.ACTION_BOOT_COMPLETED))
+        assertEquals(before, titles().size)
+        core.settings.notify = true
         BootReceiver().onReceive(app, Intent(Intent.ACTION_BOOT_COMPLETED))
         assertTrue(titles().any { it == "Откройте приложение, чтобы снова получать сообщения" })
         val back = Robolectric.buildService(LinkService::class.java).create()

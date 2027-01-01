@@ -19,7 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -55,9 +55,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.launch
 import com.pwnall.pwnger.R
 import com.pwnall.pwnger.Talk
+import kotlinx.coroutines.launch
 import uniffi.msgr.Contact
 import uniffi.msgr.Group
 import uniffi.msgr.Member
@@ -130,6 +130,7 @@ private fun Digits(code: String) = BoxWithConstraints(
 private fun Person(c: Contact) {
     Shelves(c.id)
     if (c.confirmed) Fading(c.id, true)
+    if (c.confirmed) Translated(c.id)
     Drastic(R.string.delete_contact) { Delete(Talk.Person(c, null), it) }
 }
 
@@ -208,7 +209,9 @@ fun Delete(talk: Talk, close: () -> Unit) {
     // It may name a group that is hidden again by now.
     val veils = remember { core.veils }
     if (core.veils != veils) return LaunchedEffect(Unit) { close() }
-    val shared by produceState(emptyList<String>(), talk.id) { if (talk is Talk.Person) value = core.ask { it.sharedGroups(talk.id) }.orEmpty() }
+    // Without them the question would be half of the truth.
+    val groups by produceState<List<String>?>(if (talk is Talk.Person) null else emptyList(), talk.id) { if (talk is Talk.Person) value = core.ask { it.sharedGroups(talk.id) } ?: return@produceState close() }
+    val shared = groups ?: return
     val (title, about) = when (talk) {
         is Talk.Person -> R.string.delete_contact_title to R.string.delete_contact_about
         is Talk.Crowd -> R.string.delete_group_title to if (talk.group.leads) R.string.delete_group_leader else R.string.delete_group_about
@@ -258,7 +261,8 @@ private fun Rename(talk: Talk.Person) {
     if (!asked) return
     // Made anew each time: what was given up must not be offered again.
     val before = remember { talk.name }
-    val name = rememberTextFieldState(before)
+    // Not saved with the window: the system keeps that in the open.
+    val name = remember { TextFieldState(before) }
     if (core.hidden) return
     AlertDialog(
         onDismissRequest = { asked = false },
@@ -314,7 +318,8 @@ private fun Crowd(talk: Talk.Crowd, contacts: List<Contact>) {
         val free = contacts.filter { it.confirmed && it.id !in inside }
         Cards(stringResource(R.string.call)) {
             if (free.isEmpty()) Line(stringResource(R.string.call_nobody))
-            for (c in free) {
+            // A list that shifts must not put somebody else under the finger.
+            for (c in free) key(c.id) {
                 Line(c.name, if (c.verified) "" else stringResource(R.string.unverified), face = { Face(Talk.Person(c, null), 44.dp) }) {
                     Tap(R.drawable.ic_person_add, stringResource(R.string.call_who, c.name)) { core.tell { it.callToGroup(g.id, c.id) } }
                 }
@@ -322,6 +327,7 @@ private fun Crowd(talk: Talk.Crowd, contacts: List<Contact>) {
         }
     }
     if (g.standing == Standing.MEMBER) Fading(g.id, leads)
+    Translated(g.id)
     if (g.standing != Standing.OUT) {
         val (label, title, about, yes) = if (g.leads) listOf(R.string.dissolve_group, R.string.dissolve_title, R.string.dissolve_about, R.string.dissolve)
         else listOf(R.string.leave_group, R.string.leave_title, R.string.leave_about, R.string.leave)
@@ -365,6 +371,7 @@ private fun Feed(talk: Talk.Feed) {
     if (c.broken) Warning(stringResource(R.string.broken_about))
     Note(stringResource(R.string.channel_link_about))
     Shared(c.link)
+    if (!c.mine) Translated(c.id)
     Shelves(c.id)
     Drastic(R.string.delete_channel) { Delete(talk, it) }
 }

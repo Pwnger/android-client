@@ -16,9 +16,14 @@ import androidx.media3.datasource.DataSourceException
 import androidx.media3.datasource.DataSpec
 import androidx.media3.muxer.SeekableMuxerOutput
 import java.io.IOException
+import java.io.InputStream
 import java.io.OutputStream
 import java.nio.ByteBuffer
 import java.nio.channels.ClosedChannelException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import uniffi.msgr.Session
 import uniffi.msgr.largest
 
@@ -214,15 +219,30 @@ fun ContentResolver.about(file: Uri): Offered {
     } catch (_: IOException) {
         // It says nothing about the file, but the file itself may still open.
     }
-    if (size == null) size = runCatching { openAssetFileDescriptor(file.theirs(), "r")?.use { it.length } }.getOrNull()
-    return Offered(name ?: file.lastPathSegment?.substringAfterLast('/') ?: "file", size?.takeIf { it > 0 })
+    return Offered(name ?: file.named(), size?.takeIf { it > 0 })
 }
 
-/** Copies a file of another program into the database as it is. `progress` gets the number of bytes. */
-fun Session.take(from: ContentResolver, file: Uri, progress: (Long) -> Unit): Long {
-    val blob = newFile()
+/** How much is in a file whose program does not tell it. */
+fun ContentResolver.room(file: Uri) = runCatching { openAssetFileDescriptor(file.theirs(), "r")?.use { it.length } }.getOrNull()?.takeIf { it > 0 }
+
+/** What the address itself says. */
+fun Uri.named() = lastPathSegment?.substringAfterLast('/') ?: "file"
+
+/** A cloud may be silent for ever: whoever no longer waits for it is let go only by a closed stream. */
+suspend fun <T> InputStream.wanted(read: suspend (InputStream) -> T): T = coroutineScope {
+    use { stream ->
+        val guard = launch(start = CoroutineStart.UNDISPATCHED) { try { awaitCancellation() } finally { quietly { stream.close() } } }
+        read(stream).also { guard.cancel() }
+    }
+}
+
+/** Copies an open file of another program into the database as it is, and closes it. `progress` gets the number of bytes. */
+suspend fun Session.take(file: InputStream, progress: (Long) -> Unit): Long {
+    var blob: Long? = null
     try {
-        from.read(file).use { stream ->
+        // Cancelled while it waits for the guard at the very end, it throws too.
+        return file.wanted { stream ->
+            val to = newFile().also { blob = it }
             val part = ByteArray(8 * PIECE)
             val out = ByteBuffer.allocateDirect(part.size)
             var at = 0L
@@ -230,14 +250,14 @@ fun Session.take(from: ContentResolver, file: Uri, progress: (Long) -> Unit): Lo
                 var got = 0
                 while (got < part.size) got += stream.read(part, got, part.size - got).takeIf { it > 0 } ?: break
                 if (at + got > largest()) throw TooLong()
-                if (got > 0) writeFile(blob, at, out.apply { clear() }.put(part, 0, got).apply { flip() })
+                if (got > 0) writeFile(to, at, out.apply { clear() }.put(part, 0, got).apply { flip() })
                 at += got
                 progress(at)
             } while (got == part.size)
+            to
         }
-        return blob
     } catch (e: Throwable) {
-        quietly { dropFile(blob) }
+        quietly { blob?.let(::dropFile) }
         throw e
     }
 }

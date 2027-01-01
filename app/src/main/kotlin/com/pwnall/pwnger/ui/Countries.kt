@@ -15,6 +15,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
@@ -76,15 +77,22 @@ private fun Pick(title: String, chosen: List<String>, language: Locale, change: 
     val found = all.filter { (code, name) -> name.contains(search.trim(), ignoreCase = true) || code.equals(search.trim(), ignoreCase = true) }
     var asked by remember { mutableStateOf<Int?>(null) }
     Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp)) {
-        Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (count in listOf(5, 9, 14)) {
-                val on = chosen.containsAll(eyes(count))
-                FilterChip(on, { if (on) change(chosen - eyes(count).toSet()) else asked = count }, { Text(pluralStringResource(R.plurals.eyes, count, count)) })
-            }
-        }
-        Field(search, stringResource(R.string.find_country), capital = KeyboardCapitalization.Words) { search = it }
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            // In the list: with large letters in a low window they would leave no room for it.
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (count in listOf(5, 9, 14)) {
+                            val on = chosen.containsAll(eyes(count))
+                            FilterChip(on, { if (on) change(chosen - eyes(count).toSet()) else asked = count }, { Text(pluralStringResource(R.plurals.eyes, count, count)) })
+                        }
+                    }
+                }
+            }
+            stickyHeader {
+                Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) { Field(search, stringResource(R.string.find_country), Modifier.padding(vertical = 8.dp), capital = KeyboardCapitalization.Words) { search = it } }
+            }
             items(found, { it.first }) { (code, name) ->
                 val on = code in chosen
                 Row(

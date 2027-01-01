@@ -64,6 +64,7 @@ import com.pwnall.pwnger.core
 import com.pwnall.pwnger.shrunk
 import java.io.IOException
 import java.nio.ByteBuffer
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -166,8 +167,12 @@ internal fun Sticker(id: Any, size: DpSize, play: Play, modifier: Modifier = Mod
     }
     val fog = remember(shown, foggy) { shown?.takeIf { foggy }?.let { blurred(it.asAndroidBitmap()).asImageBitmap() } }
     Canvas(modifier.size(size)) {
-        val now = fog ?: shown ?: return@Canvas
-        drawImage(now, dstOffset = IntOffset.Zero, dstSize = IntSize(this.size.width.toInt(), this.size.height.toInt()), filterQuality = FilterQuality.Medium)
+        val now = shown ?: return@Canvas
+        // Whole and in the middle: the place may be a square, and the sticker is not.
+        val by = minOf(this.size.width / now.width, this.size.height / now.height)
+        val room = IntSize((now.width * by).roundToInt(), (now.height * by).roundToInt())
+        val at = IntOffset((this.size.width.toInt() - room.width) / 2, (this.size.height.toInt() - room.height) / 2)
+        drawImage(fog ?: now, dstOffset = at, dstSize = room, filterQuality = FilterQuality.Medium)
     }
 }
 
@@ -213,10 +218,11 @@ fun Stuck(m: Letter, chat: Long, hold: () -> Unit) {
                     core.say(words.getString(R.string.sticker_added))
                 }
             }
+            val from = remember { core.session.value }
             Box(contentAlignment = Alignment.Center) {
                 Sticker(
                     body.blob, size, play, Modifier.semantics { contentDescription = spoken }.then(touched),
-                    core.ready(body.blob), !clear, { core.keep(body.blob, it) },
+                    core.ready(body.blob), !clear, { core.keep(from, body.blob, it) },
                 ) { core.ask { it.openSticker(chat, m.seq) } }
                 if (m.percent != null) Moving(m, chat, 0, bare = true)
             }

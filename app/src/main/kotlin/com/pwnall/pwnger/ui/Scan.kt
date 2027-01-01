@@ -36,6 +36,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -78,6 +79,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.pwnall.pwnger.Lens
+import com.pwnall.pwnger.R
+import com.pwnall.pwnger.ScanActivity
+import com.pwnall.pwnger.ShotActivity
+import com.pwnall.pwnger.allowed
+import com.pwnall.pwnger.findQr
+import com.pwnall.pwnger.openPhoto
 import java.io.IOException
 import java.util.concurrent.Executors
 import kotlinx.coroutines.Dispatchers
@@ -86,13 +94,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import com.pwnall.pwnger.Lens
-import com.pwnall.pwnger.R
-import com.pwnall.pwnger.ScanActivity
-import com.pwnall.pwnger.ShotActivity
-import com.pwnall.pwnger.allowed
-import com.pwnall.pwnger.findQr
-import com.pwnall.pwnger.openPhoto
 
 /** The system's "camera or gallery" choice, and without `gallery` the camera at once. It is our own: another one would save the picture as an open file. */
 @Composable
@@ -279,17 +280,16 @@ fun ShotPage(seen: MutableState<Bitmap?>, close: () -> Unit, work: Work = rememb
         // The person has left while it was being turned: this window will not be asked about it any more.
         if (photo != null && !life.currentState.isAtLeast(Lifecycle.State.STARTED)) done(photo) else shot = photo
     }
-    Row(Modifier.align(Alignment.BottomCenter).systemBarsPadding().padding(24.dp), Arrangement.spacedBy(24.dp), Alignment.CenterVertically) {
-        if (now == null) {
-            // The space on the left keeps the big button in the middle.
-            Spacer(Modifier.size(48.dp))
-            MorphButton(work.busy, stringResource(R.string.shoot), R.drawable.ic_photo_camera, R.drawable.ic_photo_camera, 80, ::shoot)
-            val both = remember { listOf(PackageManager.FEATURE_CAMERA, PackageManager.FEATURE_CAMERA_FRONT).all(context.packageManager::hasSystemFeature) }
-            if (both) Tap(R.drawable.ic_cameraswitch, stringResource(R.string.flip_camera), enabled = !work.busy) { back = !back; lamp = false } else Spacer(Modifier.size(48.dp))
-        } else {
-            Second(stringResource(R.string.reshoot), enabled = !work.busy) { shot = null }
-            Main(stringResource(R.string.use_photo)) { done(now) }
-        }
+    val edge = Modifier.align(Alignment.BottomCenter).systemBarsPadding().padding(24.dp)
+    if (now != null) FlowRow(edge, Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally), Arrangement.spacedBy(8.dp)) {
+        Second(stringResource(R.string.reshoot), enabled = !work.busy) { shot = null }
+        Main(stringResource(R.string.use_photo)) { done(now) }
+    } else Row(edge, Arrangement.spacedBy(24.dp), Alignment.CenterVertically) {
+        // The space on the left keeps the big button in the middle.
+        Spacer(Modifier.size(48.dp))
+        MorphButton(work.busy, stringResource(R.string.shoot), R.drawable.ic_photo_camera, R.drawable.ic_photo_camera, 80, ::shoot)
+        val both = remember { listOf(PackageManager.FEATURE_CAMERA, PackageManager.FEATURE_CAMERA_FRONT).all(context.packageManager::hasSystemFeature) }
+        if (both) Tap(R.drawable.ic_cameraswitch, stringResource(R.string.flip_camera), enabled = !work.busy) { back = !back; lamp = false } else Spacer(Modifier.size(48.dp))
     }
 }
 

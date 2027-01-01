@@ -4,6 +4,7 @@ import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Resources
 import android.location.LocationManager
 import android.os.Build
 import android.provider.Settings
@@ -39,7 +40,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,34 +58,34 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import java.io.IOException
-import java.text.DateFormat
-import java.time.LocalDate
-import kotlinx.coroutines.launch
+import com.pwnall.pwnger.Gathering
 import com.pwnall.pwnger.Look
+import com.pwnall.pwnger.NOTHING
 import com.pwnall.pwnger.R
 import com.pwnall.pwnger.Settings as AppSettings
 import com.pwnall.pwnger.allowed
 import com.pwnall.pwnger.failure
+import com.pwnall.pwnger.hushLetters
 import com.pwnall.pwnger.look
 import com.pwnall.pwnger.nearbyPermissions
-import com.pwnall.pwnger.wanderPermissions
-import com.pwnall.pwnger.quietly
 import com.pwnall.pwnger.offerSharing
-import com.pwnall.pwnger.readFile
+import com.pwnall.pwnger.pour
+import com.pwnall.pwnger.quietly
+import com.pwnall.pwnger.read
 import com.pwnall.pwnger.silent
+import com.pwnall.pwnger.wanderPermissions
 import com.pwnall.pwnger.wear
+import com.pwnall.pwnger.wifiOn
 import com.pwnall.pwnger.writeFile
+import java.io.IOException
+import java.text.DateFormat
+import java.time.LocalDate
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import uniffi.msgr.Link
 import uniffi.msgr.Network
 import uniffi.msgr.Trouble
 import uniffi.msgr.bridges
-import android.content.res.Resources
-import com.pwnall.pwnger.Gathering
-import kotlinx.coroutines.sync.withLock
-import com.pwnall.pwnger.NOTHING
-import com.pwnall.pwnger.wifiOn
-import com.pwnall.pwnger.hushLetters
 
 /** Connection: how it is now, what happened and how to start over. */
 @Composable
@@ -163,7 +163,11 @@ fun NetworkPage() {
         val code = code.also { code = null } ?: return@LaunchedEffect
         when {
             code.startsWith("msgrbox:") -> net = old.copy(mailbox = code)
-            bridges(code).isNotEmpty() -> net = old.copy(bridges = (old.bridges + "\n" + code).trim())
+            bridges(code).isNotEmpty() -> {
+                // Line by line: a list in brackets is read only when nothing stands beside it. What is not read yet waits to be corrected.
+                val before = bridges(old.bridges).ifEmpty { listOf(old.bridges.trim()).filter { it.isNotEmpty() } }
+                net = old.copy(bridges = (before + bridges(code)).joinToString("\n"))
+            }
             else -> core.say(words.getString(R.string.no_code_there))
         }
     }
@@ -210,26 +214,37 @@ fun NearbyPage() {
     }
     val bluetooth = rememberErrand(ActivityResultContracts.StartActivityForResult()) { wifi() }
     val on = status?.offline == true
-    fun turn() {
+    fun turn(change: AppSettings.() -> Unit) {
         val own = core.settings
-        core.tell {
-            // Two quick taps are written side by side: whoever is last writes what the switches say by then.
-            do {
-                val want = own.bluetooth || own.wander
-                it.setOffline(want)
-            } while (want != (own.bluetooth || own.wander))
+        val before = own.bluetooth to own.wander
+        val session = core.session.value
+        own.change()
+        val chosen = own.bluetooth to own.wander
+        core.scope.launch {
+            core.ask {
+                // Two quick taps are written side by side: whoever is last writes what the switches say by then.
+                do {
+                    val want = own.bluetooth || own.wander
+                    it.setOffline(want)
+                } while (want != (own.bluetooth || own.wander))
+                true
+            } ?: run {
+                // Not written, the exchange goes on as before, and the switches must not say otherwise. Locked meanwhile, it may have
+                // been written all the same, and a later choice is not for this one to undo.
+                if (core.session.value !== session || own.bluetooth to own.wander != chosen) return@run
+                own.bluetooth = before.first
+                own.wander = before.second
+            }
         }
     }
     val begin = {
-        core.settings.bluetooth = true
-        turn()
+        turn { this.bluetooth = true }
         val off = context.getSystemService(BluetoothManager::class.java)?.adapter?.isEnabled == false
         // One question after the other: neighbours are found over both. Without the permission it throws.
         if (off) quietly { bluetooth.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)) } else wifi()
     }
     val gather = {
-        core.settings.wander = true
-        turn()
+        turn { wander = true }
         // An older Android finds nobody over Wi-Fi while the location is off, even though we never ask where we are.
         val blind = Build.VERSION.SDK_INT < 33 && !context.getSystemService(LocationManager::class.java).isLocationEnabled
         if (!blind || !context.show(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))) wifi()
@@ -256,7 +271,14 @@ fun NearbyPage() {
     val open = rememberErrand(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) core.tell {
             try {
-                val got = it.importLetters(readFile(context.contentResolver, uri))
+                // Through a file: a full bundle is too much for the memory the app is given.
+                val near = core.copyPlace()
+                val got = try {
+                    near.outputStream().use { to -> context.contentResolver.read(uri).pour(to) }
+                    it.importLetters(near.path)
+                } finally {
+                    near.delete()
+                }
                 core.say(words.getString(R.string.bundle_opened, got.own, got.carried))
             } catch (_: IOException) {
                 core.say(words.getString(R.string.file_failed))
@@ -270,18 +292,12 @@ fun NearbyPage() {
             Toggle(stringResource(R.string.nearby_exchange), on && core.settings.bluetooth, stringResource(R.string.nearby_exchange_about), R.drawable.ic_bluetooth, known) { want ->
                 val lacking = nearbyPermissions.filterNot(context::allowed)
                 if (want) if (lacking.isEmpty()) begin() else ask.launch(lacking.toTypedArray())
-                else {
-                    core.settings.bluetooth = false
-                    turn()
-                }
+                else turn { this.bluetooth = false }
             }
             if (context.packageManager.hasSystemFeature(PackageManager.FEATURE_WIFI_DIRECT)) {
                 Toggle(stringResource(R.string.wander), on && core.settings.wander, stringResource(R.string.wander_about), R.drawable.ic_wifi_tethering, known) { want ->
                     if (want) if (wanderPermissions.all(context::allowed)) gather() else askWifi.launch(wanderPermissions.toTypedArray())
-                    else {
-                        core.settings.wander = false
-                        turn()
-                    }
+                    else turn { wander = false }
                 }
                 Appear(on && core.settings.wander) {
                     val roles = listOf(R.string.role_both, R.string.role_share, R.string.role_join)
@@ -317,7 +333,7 @@ fun SettingsPage() {
     val app = "package:${context.packageName}".toUri()
     var awake by remember { mutableStateOf(true) }
     var silent by remember { mutableStateOf(false) }
-    val duress by produceState(false) { value = core.ask { it.hasDuress() } == true }
+    val duress by produceState(false, core.forced) { value = core.ask { it.hasDuress() } == true }
     LifecycleResumeEffect(Unit) {
         silent = context.silent
         awake = context.awake
@@ -343,6 +359,7 @@ fun SettingsPage() {
             if (Build.VERSION.SDK_INT >= 33) Line(stringResource(R.string.language), stringResource(R.string.language_about), R.drawable.ic_language, {
                 context.show(Intent(Settings.ACTION_APP_LOCALE_SETTINGS, app))
             })
+            Line(stringResource(R.string.translation), stringResource(R.string.translation_line), R.drawable.ic_translate, { core.go(Page.Tongues) })
         }
         Appear(settings.notify && settings.detail > 0) { Note(stringResource(R.string.notify_about)) }
         Cards(stringResource(R.string.locking)) {
@@ -513,19 +530,17 @@ fun LooksPage() {
 fun WordsPage() {
     Private()
     val core = core
-    val scope = rememberCoroutineScope()
+    val work = rememberWork()
     val password = secret()
     var words by remember { mutableStateOf(core.fresh) }
     DisposableEffect(Unit) { onDispose { core.fresh = null } }
-    fun show() {
-        scope.launch { words = core.ask(password.string) { s, now -> s.words(now) } }
-    }
+    fun show() = work.run { words = core.ask(password.string) { s, now -> s.words(now) } }
     val first = remember { words != null }
     Sheet(stringResource(R.string.words_title), stringResource(R.string.words_about), if (first) { { Steps(4f) } } else null) {
         when (val all = words) {
             null -> {
                 Secret(password, stringResource(R.string.password), done = ::show)
-                Main(stringResource(R.string.show), enabled = password.text.isNotEmpty(), onClick = ::show)
+                Main(stringResource(R.string.show), enabled = password.text.isNotEmpty(), busy = work.busy, onClick = ::show)
             }
             else -> {
                 Words(all.split(' '))
@@ -616,7 +631,8 @@ fun DuressPage() {
     Private()
     val core = core
     val words = LocalResources.current
-    val work = rememberWork()
+    // The page may be left before the answer comes, and the person still has to know it.
+    val work = remember { Work(core.scope) }
     val real = secret()
     val new = secret()
     val again = secret()
@@ -626,11 +642,11 @@ fun DuressPage() {
         core.ask(real.string) { s, now ->
             s.setDuress(now, password)
             // A finger would open the real messages, and forcing someone to touch is easier than to tell the password.
-            // Here, because the page may be left before the answer comes.
             if (password != null) finger.forget()
         } ?: return@run
+        core.forced++
         core.say(words.getString(if (password == null) R.string.duress_removed else R.string.duress_set))
-        core.back()
+        if (core.pages.last() == Page.Duress) core.back()
     }
     fun save() {
         val trouble = problem(new.string, again.string)

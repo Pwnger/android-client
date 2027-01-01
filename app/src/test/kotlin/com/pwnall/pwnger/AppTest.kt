@@ -197,6 +197,8 @@ class AppTest : Stage() {
         until("recording is on") { mic.at.takeIf { it > before + 50_000 } }
         shot("record-locked")
         away()
+        // The recording that is still being closed has the same button.
+        gone("Остановить")
         see("Отменить запись")
         shot("record-review")
         assertEquals(1, core.session.value!!.messages(core.talks.value!!.single().id, 50).count { it.content is Content.Voice })
@@ -477,8 +479,12 @@ class AppTest : Stage() {
         see("192.0.2.7")
         // Leaving the page without the button keeps the changes too.
         type("Мосты Tor", BRIDGE.replace("192.0.2.55", "192.0.2.7"))
+        // The code of the Tor Project is a list in brackets, and it comes beside what is there.
+        tap("Камера или галерея")
+        camera { core.scanned = "['${BRIDGE.replace("192.0.2.55", "192.0.2.8")}', '${BRIDGE.replace("192.0.2.55", "192.0.2.9")}']" }
+        see("192.0.2.9")
         back()
-        until("bridge saved") { core.session.value!!.network().takeIf { "192.0.2.7" in it.bridges } }
+        until("bridges saved") { core.session.value!!.network().bridges.lines().takeIf { it.size == 3 && "192.0.2.7" in it[0] && "192.0.2.9" in it[2] } }
         tap("Без интернета")
         gone("Эта сборка не умеет такие мосты: obfs4")
         shot("nearby-night")

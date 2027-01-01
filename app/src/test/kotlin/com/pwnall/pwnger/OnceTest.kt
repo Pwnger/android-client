@@ -21,6 +21,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.test.platform.app.InstrumentationRegistry
 import com.pwnall.pwnger.ui.Page
 import java.io.File
+import java.time.Duration
 import kotlin.math.roundToInt
 import kotlin.random.Random
 import kotlinx.coroutines.plus
@@ -30,6 +31,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.robolectric.shadows.ShadowSystemClock
 import uniffi.msgr.Content
 import uniffi.msgr.Trouble
 import uniffi.msgr.Watched
@@ -312,12 +314,13 @@ class OnceTest : Stage() {
         core.visit()
         val work = listOf(Page.Chat(only.id), Page.Edit(only.id, null) { error("") }.also { it.sketch = sketch })
         (listOf(Page.Search) + work).forEach(core::go)
-        // The first absence is excused: a photo is being picked in another app.
+        // The first absence is excused: a photo is being picked in another app. The list of them has lain over us for a while.
         core.errand()
-        repeat(2) {
-            core.leave()
-            if (it == 0) core.enterScreen()
-        }
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(20))
+        core.leave()
+        core.enterScreen()
+        assertEquals(listOf(Page.Home, Page.Search) + work, core.pages.toList())
+        core.leave()
         assertEquals(listOf(Page.Home) + work, core.pages.toList())
         core.enterScreen()
         // A tap on a notification opens its chat above the photo. What another program shares is dropped with it, page and all.
@@ -415,5 +418,5 @@ class OnceTest : Stage() {
 
 /** Nobody closes the page of a friend. */
 private object Open : Watched {
-    override fun open() = true
+    override fun isShown() = true
 }

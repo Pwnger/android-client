@@ -113,9 +113,9 @@ fun Context.hushLetters(chat: Long? = null) {
     for (note in notes.activeNotifications) if (note.id == LETTERS_ID && (chat == null || note.tag == "$chat")) notes.cancel(note.tag, note.id)
 }
 
-/** After a reboot only the password opens the database: until then no messages arrive. */
+/** After a reboot only the password opens the database: until then no messages arrive. Whoever wants no word of them gets none of that. */
 private fun Context.remind() {
-    if (core.exists && core.session.value == null) tell(getString(if (look == Look.Own) R.string.unlock_reminder else R.string.disguised_letter))
+    if (core.settings.notify && core.exists && core.session.value == null) tell(getString(if (look == Look.Own) R.string.unlock_reminder else R.string.disguised_letter))
 }
 
 class BootReceiver : BroadcastReceiver() {

@@ -277,7 +277,7 @@ fun Moving(m: Letter, chat: Long, size: Long, modifier: Modifier = Modifier, bar
         Box(Modifier.size(48.dp), Alignment.Center) {
             if (!m.held || percent > 0) CircularWavyProgressIndicator({ part }, Modifier.matchParentSize())
             Tap(icon, stringResource(label)) {
-                core.tell { if (m.outgoing) it.removeLetter(chat, m.seq) else it.hold(chat, m.seq, !m.held) }
+                core.tell { if (m.outgoing) it.cancelSending(chat, m.seq) else it.hold(chat, m.seq, !m.held) }
             }
         }
         if (bare) return@Row
@@ -398,9 +398,15 @@ fun rememberCinema(): Cinema? {
     val core = core
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val cinema = remember { core.session.value?.let { Cinema(context.applicationContext, it, scope) } }
+    val session = remember { core.session.value }
+    val cinema = remember { session?.let { Cinema(context.applicationContext, it, scope) } }
     DisposableEffect(cinema) { onDispose { cinema?.close() } }
     LaunchedEffect(cinema) { core.visible.collect { if (!it) cinema?.pause() } }
+    // Logged out while the app is off the screen, this page is not taken away until somebody comes back.
+    LaunchedEffect(cinema) {
+        core.session.first { it !== session }
+        cinema?.close()
+    }
     return cinema
 }
 

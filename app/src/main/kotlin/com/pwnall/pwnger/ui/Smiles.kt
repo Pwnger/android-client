@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -70,6 +71,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -163,7 +165,7 @@ fun Board(modifier: Modifier = Modifier, marked: Set<String> = emptySet(), hunt:
         val skins = others
         AnimatedContent(skins, label = "skins") { now ->
             if (now != null) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                for (each in listOf(now.text) + now.others) Sign(each, now.name, each in marked) {
+                for (each in listOf(now.text) + now.others) Sign(each, if (each == now.text) now.name else "${now.name} $each", each in marked) {
                     others = null
                     choose(each)
                 }
@@ -202,7 +204,11 @@ fun Board(modifier: Modifier = Modifier, marked: Set<String> = emptySet(), hunt:
 @Composable
 private fun Sign(emoji: String, name: String, marked: Boolean, hold: (() -> Unit)? = null, pick: () -> Unit) = Box(
     Modifier.size(44.dp).clip(CircleShape).background(if (marked) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
-        .combinedClickable(role = Role.Button, onLongClick = hold, onClick = pick).clearAndSetSemantics { contentDescription = name.ifEmpty { emoji } },
+        .combinedClickable(role = Role.Button, onLongClick = hold, onClick = pick).clearAndSetSemantics {
+            contentDescription = name.ifEmpty { emoji }
+            // Said only of a chosen one: where nothing can be chosen there is no reason to say that it is not.
+            if (marked) selected = true
+        },
     // They are pictures: a large font of the system would push them out of their places.
     Alignment.Center,
 ) { Text(emoji, fontSize = with(LocalDensity.current) { 27.dp.toSp() }, textAlign = TextAlign.Center) }
@@ -241,14 +247,15 @@ private val OVER = 220.dp
 fun Tray(panel: Panel?, typing: Boolean, recalled: Boolean, content: @Composable (Panel) -> Unit) {
     val dense = LocalDensity.current
     val (ime, bars) = WindowInsets.ime to WindowInsets.navigationBars
-    var seen by rememberSaveable(LocalConfiguration.current.orientation) { mutableIntStateOf(0) }
+    val side = LocalConfiguration.current.orientation
+    var seen by rememberSaveable(side) { mutableIntStateOf(0) }
     val most = LocalWindowInfo.current.containerSize.height * 3 / 5
     val tall = (if (seen > 0) seen else with(dense) { TALL.roundToPx() }).coerceAtMost(most)
     val open = remember { Animatable(if (panel != null) 1f else 0f) }
     // While it goes away it keeps what it showed.
     var last by remember { mutableStateOf(panel) }
     if (panel != null) last = panel
-    LaunchedEffect(Unit) { snapshotFlow { ime.getBottom(dense) }.collect { if (it > seen) seen = it } }
+    LaunchedEffect(side) { snapshotFlow { ime.getBottom(dense) }.collect { if (it > seen) seen = it } }
     LaunchedEffect(panel != null) {
         val keyboard = ime.getBottom(dense) > bars.getBottom(dense)
         when {
@@ -264,15 +271,16 @@ fun Tray(panel: Panel?, typing: Boolean, recalled: Boolean, content: @Composable
     }
     Box(Modifier.fillMaxWidth().clipToBounds().layout { inner, room ->
         val under = ime.getBottom(this)
-        val height = maxOf(bars.getBottom(this), under, (tall * open.value).toInt(), if (typing) under + OVER.roundToPx() else 0)
-        val placed = inner.measure(room.copy(minHeight = 0, maxHeight = maxOf(tall, height)))
+        // On its side a phone has less room than that.
+        val height = maxOf(bars.getBottom(this), under, (tall * open.value).toInt(), if (typing) under + OVER.roundToPx() else 0).coerceAtMost(room.maxHeight)
+        val placed = inner.measure(room.copy(minHeight = 0, maxHeight = if (typing) height else maxOf(tall, height).coerceAtMost(room.maxHeight)))
         layout(room.maxWidth, height) { placed.place(0, 0) }
     }) {
         last?.let { now ->
-            // Under the keyboard the panel is not seen: there it ends.
-            val above = with(dense) { if (typing) OVER else maxOf(tall, 1).toDp() }
+            // In a search its content ends where the keyboard begins, and the keyboard may go while the cursor is still there.
+            val above = if (typing) Dp.Infinity else with(dense) { maxOf(tall, 1).toDp() }
             Surface(Modifier.fillMaxWidth().heightIn(max = above), color = MaterialTheme.colorScheme.surfaceContainer) {
-                AnimatedContent(now, Modifier.fillMaxSize().let { if (typing) it else it.navigationBarsPadding() }, { fadeIn() togetherWith fadeOut() }, label = "panel") { content(it) }
+                AnimatedContent(now, Modifier.fillMaxSize().navigationBarsPadding().let { if (typing) it.imePadding() else it }, { fadeIn() togetherWith fadeOut() }, label = "panel") { content(it) }
             }
         }
     }

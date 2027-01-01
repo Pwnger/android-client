@@ -1,8 +1,8 @@
 package com.pwnall.pwnger.ui
 
-import android.content.ContentResolver
-import android.graphics.BitmapFactory
+import android.content.Context
 import android.net.Uri
+import android.webkit.MimeTypeMap
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -37,19 +37,26 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pwnall.pwnger.Core
 import com.pwnall.pwnger.Making
 import com.pwnall.pwnger.Offered
 import com.pwnall.pwnger.Picked
 import com.pwnall.pwnger.Quality
 import com.pwnall.pwnger.R
 import com.pwnall.pwnger.Talk
-import com.pwnall.pwnger.about
+import com.pwnall.pwnger.clip
+import com.pwnall.pwnger.foreign
+import com.pwnall.pwnger.glance
 import com.pwnall.pwnger.openPhoto
-import com.pwnall.pwnger.read
+import com.pwnall.pwnger.theirs
+import java.io.IOException
 import kotlin.math.ceil
-import kotlinx.coroutines.Dispatchers
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import uniffi.msgr.Words
 import uniffi.msgr.largest
 
@@ -115,7 +122,7 @@ private fun Offer(chat: Long, file: Uri, close: () -> Unit, send: (Offered) -> U
     val context = LocalContext.current
     val big = stringResource(R.string.too_big)
     val heavy by produceState<Pair<Offered, Long>?>(null) {
-        val about = withContext(Dispatchers.IO) { context.contentResolver.about(file) }
+        val about = core.about(file)
         val advised = core.ask { it.advised(chat) } ?: return@produceState close()
         // shortcut: a program that does not tell the size gets no question, only the limit; ask after copying if that happens often.
         val size = about.size ?: 0
@@ -143,14 +150,20 @@ fun Preparing(making: Making) {
     }
 }
 
-/** A program may not tell the type, but a photo must never go as a file, with everything that is written inside. */
-private fun ContentResolver.typeOf(file: Uri, hint: String?): String {
-    val said = getType(file).orEmpty()
+/** A program may not tell the type, but a photo must never go as a file, with everything that is written inside. `null`: it is silent. */
+private suspend fun Core.typeOf(context: Context, file: Uri, hint: String?, about: suspend (Uri) -> Offered): String? {
+    val files = context.contentResolver
+    val said = soon { foreign { files.getType(file).orEmpty() } } ?: return null
     if (said.startsWith("image/") || said.startsWith("video/")) return said
-    val seen = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    read(file).use { BitmapFactory.decodeStream(it, null, seen) }
-    // The program itself has named it to Android: a video cannot be told from a file otherwise.
-    return seen.outMimeType ?: hint?.takeIf { it.startsWith("image/") || it.startsWith("video/") } ?: said
+    fun String?.ours() = takeIf { it != null && (it.startsWith("image/") || it.startsWith("video/")) }
+    // The program itself may have named it to Android, or the file says it by its name: it may fail to be read just now. Only a
+    // sound and a text are believed: they may be called .3gp and .ts too.
+    suspend fun named() = MimeTypeMap.getSingleton().getMimeTypeFromExtension(about(file).name.substringAfterLast('.', "").lowercase())
+    // A cloud may have to bring the file first.
+    val seen = soon(wait = 15.seconds) { files.glance(file).outMimeType.orEmpty() } ?: return null
+    (seen.ifEmpty { null } ?: hint.ours() ?: (if (said.startsWith("audio/") || said.startsWith("text/") || said == "application/xml") null else named().ours()))?.let { return it }
+    val film = soon(wait = 15.seconds) { runCatching { clip { it.setDataSource(context, file.theirs()) } }.isSuccess } ?: return null
+    return if (film) "video/" else said
 }
 
 /** Another program has given us something: the person chooses the chat and confirms. */
@@ -163,17 +176,45 @@ fun SharePage() {
     val held = remember { arrayOf(core.shared) }
     core.shared?.let { held[0] = it }
     val shared = held[0] ?: return
+    shared.from?.let { (chat, seq) -> WhileHere(Page.Share, chat, seq) }
     var chosen by remember(shared) { mutableStateOf<Long?>(null) }
     // A hidden chat may have hidden again: then there is nobody to give it to.
     val ready = talks.orEmpty().filter { it.ready }
     val failed = stringResource(R.string.file_failed)
     val unplayable = stringResource(R.string.cannot_play)
-    suspend fun hand(talk: Talk): Boolean {
+    val big = stringResource(R.string.too_big)
+    // Asked once: a silent program is waited for every time.
+    val known = remember(shared) { mutableMapOf<Uri, Offered>() }
+    // A file that will be on its way for long, and how much is not.
+    var heavy by remember(shared) { mutableStateOf<Triple<Long, Long, Long>?>(null) }
+    suspend fun hand(talk: Talk, sure: Boolean): Boolean {
         val session = core.session.value
-        val files = shared.files.map { it to withContext(Dispatchers.IO) { runCatching { context.contentResolver.typeOf(it, shared.type) }.getOrNull() } }
+        // Chosen anew, a file may be another one by now.
+        if (!sure) known.clear()
+        val about: suspend (Uri) -> Offered = { known[it] ?: core.about(it).also { said -> known[it] = said } }
+        // All at once: one silent program is waited for no longer than several.
+        val files = coroutineScope {
+            shared.files.map {
+                async {
+                    it to try {
+                        core.typeOf(context, it, shared.type, about)
+                    } catch (_: IOException) {
+                        null
+                    }
+                }
+            }.awaitAll()
+        }
         // Locked meanwhile: another database would have somebody else under this number.
-        if (core.session.value !== session) return false
+        if (core.session.value !== session || core.shared !== shared) return false
         if (files.any { it.second == null }) return false.also { core.say(failed) }
+        fun plain(type: String?) = !type.orEmpty().startsWith("image/") && !type.orEmpty().startsWith("video/")
+        if (!sure) {
+            val advised = core.ask { it.advised(talk.id) } ?: return false
+            val most = files.filter { plain(it.second) }.maxOfOrNull { about(it.first).size ?: 0 } ?: 0
+            if (core.session.value !== session || core.shared !== shared) return false
+            if (most > largest()) return false.also { core.say(big) }
+            if (most > advised) return false.also { heavy = Triple(talk.id, most, advised) }
+        }
         // Not read: nothing may be written over it.
         val old = if (shared.text == null) Words("") else core.draft(talk.id) ?: return false
         // Turned down meanwhile, or another program has brought something else and that is what the page shows now.
@@ -186,33 +227,45 @@ fun SharePage() {
         if (single != null && single.second.orEmpty().startsWith("video/")) return true.also { core.go(Page.Prepare(talk.id, null, single.first)) }
         if (single != null && single.second.orEmpty().startsWith("image/")) return true.also { core.go(Page.Edit(talk.id, null) { openPhoto(context.contentResolver, single.first) }) }
         for ((file, type) in files) {
-            // Made anew, a video loses what is written inside it, such as the place where it was shot.
-            val clip = if (type.orEmpty().startsWith("video/")) core.clip(file) else null
-            val about = withContext(Dispatchers.IO) { context.contentResolver.about(file) }
+            val offered = if (plain(type)) about(file) else null
             if (core.session.value !== session) return true
             when {
                 type.orEmpty().startsWith("image/") -> core.studio.photo(talk.id, file)
-                clip != null -> core.studio.video(talk.id, null, file, clip, Quality.Medium, false)
-                // As it is, it would tell the place too. Whoever wants that sends it as a file.
-                type.orEmpty().startsWith("video/") -> core.say(unplayable)
-                else -> core.studio.file(talk.id, null, file, about)
+                // On its own: a cloud that is silent about one film holds up nothing else.
+                type.orEmpty().startsWith("video/") -> core.scope.launch {
+                    val clip = core.clip(file)
+                    if (core.session.value !== session) return@launch
+                    // Made anew, a video loses what is written inside it, such as the place where it was shot. As it is, it would
+                    // tell that. Whoever wants it so sends it as a file.
+                    if (clip == null) core.say(unplayable) else core.studio.video(talk.id, null, file, clip, Quality.Medium, false)
+                }
+                offered != null -> core.studio.file(talk.id, null, file, offered)
             }
         }
         return true
     }
     // The page closes at once, and the work goes on without it.
-    fun give(talk: Talk) {
+    fun give(talk: Talk, sure: Boolean = false) {
         // Only once, however quickly it is tapped.
         if (shared.given) return
         shared.given = true
-        core.scope.launch { shared.given = hand(talk) }
+        core.scope.launch { shared.given = hand(talk, sure) }
     }
     Sheet(stringResource(R.string.share_with), stringResource(R.string.share_about)) {
         if (ready.isEmpty()) return@Sheet Note(stringResource(R.string.share_nobody))
+        // A cloud may think for seconds, and until it has answered nobody else can be chosen. An ordinary file is gone sooner.
+        val busy by produceState(false, shared, shared.given) {
+            value = false
+            if (shared.given) {
+                delay(300)
+                value = core.shared === shared
+            }
+        }
+        if (busy) return@Sheet Waiting()
         // A new letter moves a chat up, and the finger that is down already must not find another one under it.
         Cards {
             for (talk in ready) key(shared, talk.id) {
-                Line(talk.name, onClick = { if (shared.files.isEmpty() && shared.pack == null) give(talk) else chosen = talk.id }, face = { Face(talk, 44.dp) })
+                Line(talk.name, onClick = { if (shared.given) Unit else if (shared.files.isEmpty() && shared.pack == null) give(talk) else chosen = talk.id }, face = { Face(talk, 44.dp) })
             }
         }
     }
@@ -220,5 +273,9 @@ fun SharePage() {
         val count = shared.files.size
         val what = shared.pack?.let { stringResource(R.string.pack_of, it.name()) } ?: pluralStringResource(R.plurals.files, count, count)
         Sure(stringResource(R.string.share_sure, talk.name), what, stringResource(R.string.send), { chosen = null }) { give(talk) }
+    }
+    heavy?.let { (chat, size, advised) ->
+        val talk = ready.find { it.id == chat } ?: return@let
+        Sure(stringResource(R.string.heavy), stringResource(R.string.heavy_about, size(size), size(advised)), stringResource(R.string.send_anyway), { heavy = null }) { give(talk, true) }
     }
 }

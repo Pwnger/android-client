@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,9 +50,9 @@ import uniffi.msgr.longestName
 
 /** The day a photo was set. */
 @Composable
-fun Since(photo: Portrait) = Text(
+fun Since(photo: Portrait, color: Color = MaterialTheme.colorScheme.onSurfaceVariant) = Text(
     stringResource(R.string.photo_since, DateUtils.formatDateTime(LocalContext.current, photo.sinceMs, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_YEAR)),
-    color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall,
+    color = color, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall,
 )
 
 /** A photo of a person on the whole screen. */
@@ -60,7 +61,7 @@ fun PortraitPage(page: Page.Portrait) = Box(Modifier.fillMaxSize().background(Co
     CompositionLocalProvider(LocalContentColor provides Color.White) {
         picture(page.photo.blob, true)?.getOrNull()?.let { Zoomed(it) }
         Tap(R.drawable.ic_arrow_back, stringResource(R.string.back), Modifier.align(Alignment.TopStart).systemBarsPadding().padding(4.dp), onClick = core::back)
-        Box(Modifier.align(Alignment.BottomCenter).systemBarsPadding().padding(16.dp)) { Since(page.photo) }
+        Box(Modifier.align(Alignment.BottomCenter).systemBarsPadding().padding(16.dp)) { Since(page.photo, Color.White) }
     }
 }
 
@@ -139,15 +140,16 @@ fun AudiencePage() {
         fun List<Long>.turned(id: Long) = if (id in this) this - id else this + id
         Cards(stringResource(R.string.lists)) {
             val change = stringResource(R.string.change_list)
-            for (list in lists) Toggle(
+            // A list that shifts must not put somebody else under the finger.
+            for (list in lists) key(list.id) { Toggle(
                 list.name, list.id in chosen.lists, pluralStringResource(R.plurals.contact_count, list.people.size, list.people.size),
                 more = { Tap(R.drawable.ic_edit, "$change: ${list.name}") { core.go(Page.Roster(list.id)) } },
-            ) { keep { it.copy(lists = it.lists.turned(list.id)) } }
+            ) { keep { it.copy(lists = it.lists.turned(list.id)) } } }
             Line(stringResource(R.string.new_list), icon = R.drawable.ic_group_add, onClick = { core.go(Page.Roster(null)) })
         }
         val all = people(core)
         if (all.isNotEmpty()) Cards(stringResource(R.string.contacts)) {
-            for (one in all) Toggle(one.name, one.id in chosen.people) { keep { it.copy(people = it.people.turned(one.id)) } }
+            for (one in all) key(one.id) { Toggle(one.name, one.id in chosen.people) { keep { it.copy(people = it.people.turned(one.id)) } } }
         }
         Note(stringResource(R.string.lists_about))
     }
@@ -174,7 +176,7 @@ fun RosterPage(page: Page.Roster) {
         Field(name, stringResource(R.string.list_name)) { name = it }
         val all = people(core)
         Cards(stringResource(R.string.contacts)) {
-            for (one in all) Toggle(one.name, one.id in chosen) { if (!chosen.remove(one.id)) chosen += one.id }
+            for (one in all) key(one.id) { Toggle(one.name, one.id in chosen) { if (!chosen.remove(one.id)) chosen += one.id } }
             if (all.isEmpty()) Line(stringResource(R.string.nobody))
         }
         Main(stringResource(R.string.save), Modifier.fillMaxWidth(), name.isNotBlank(), work.busy) {

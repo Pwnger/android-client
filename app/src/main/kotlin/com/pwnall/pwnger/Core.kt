@@ -33,6 +33,8 @@ import java.nio.ByteBuffer
 import kotlin.concurrent.thread
 import kotlin.properties.ReadWriteProperty
 import kotlin.reflect.KProperty
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -66,6 +68,7 @@ import uniffi.msgr.Group
 import uniffi.msgr.InternalException
 import uniffi.msgr.Invitation
 import uniffi.msgr.Letter
+import uniffi.msgr.Listed
 import uniffi.msgr.Listener
 import uniffi.msgr.Own
 import uniffi.msgr.Picture
@@ -73,6 +76,7 @@ import uniffi.msgr.Session
 import uniffi.msgr.Status
 import uniffi.msgr.Step
 import uniffi.msgr.StickerPack
+import uniffi.msgr.StickerPlace
 import uniffi.msgr.Story
 import uniffi.msgr.Trouble
 import uniffi.msgr.Watched
@@ -160,10 +164,10 @@ class Viewing(val blob: Long) {
     }
 }
 
-/** A text or files from another program, or a set of stickers from ours. */
-class Shared(val text: String?, val files: List<Uri>, val type: String?, val pack: StickerPack? = null) {
+/** A text or files from another program, or a set of stickers from ours. [from] is the chat and the letter that set came in. */
+class Shared(val text: String?, val files: List<Uri>, val type: String?, val pack: StickerPack? = null, val from: Pair<Long, Long>? = null) {
     /** Being given away already. The screen may be made anew meanwhile, and it must not go twice. */
-    var given = false
+    var given by mutableStateOf(false)
 }
 
 /**
@@ -242,6 +246,9 @@ private const val EVERY = 0L
 
 /** The stories have changed, or who sees them. */
 const val TALES = -1L
+
+/** The languages of translation and how much of their files has come. */
+const val TONGUES = -2L
 
 private const val PROFILES = 9999
 
@@ -505,16 +512,17 @@ class Core(private val app: Application) {
         new.listen(object : Listener {
             override fun changed(what: Change) {
                 // How many letters wait changes with every letter and with a hidden chat too.
-                if (what !is Change.Stories) turned.trySend(Unit)
+                if (what !is Change.Stories && what !is Change.Languages) turned.trySend(Unit)
                 turns.tryEmit(Unit)
                 val which = when (what) {
                     is Change.Status -> return
                     is Change.Messages -> what.chat
                     is Change.Stories -> TALES
+                    is Change.Languages -> TONGUES
                     else -> EVERY
                 }
                 changes.update { it + (which to (it[which] ?: 0) + 1) }
-                if (which != TALES) stale.trySend(which)
+                if (which >= EVERY) stale.trySend(which)
             }
         })
         turned.trySend(Unit)
@@ -614,14 +622,16 @@ class Core(private val app: Application) {
         // In the background Android gives silence instead of a voice, and no camera at all.
         studio.take?.stop()
         left = elapsedRealtime()
-        val picking = left - errand < 3_000
+        // The list of programs or of photos may have lain over us before we left: that time counts too.
+        val picking = left - errand < MINUTE
+        if (picking) left = errand
         // One errand excuses one absence.
         errand = -MINUTE
         if (picking) {
             // A long one is no errand any more, and letters are told of all that time.
             val then = left
             scope.launch {
-                delay(MINUTE)
+                delay(then + MINUTE - elapsedRealtime())
                 if (!present && left == then) veil()
             }
             return
@@ -653,6 +663,9 @@ class Core(private val app: Application) {
     /** How many times there was something to hide, or a chat was hidden: what was counted before is wrong now. */
     var concealed by mutableIntStateOf(0)
 
+    /** How many times the duress password was set or removed. */
+    var forced by mutableIntStateOf(0)
+
     /** Hidden chats are hidden again, and the password typed for them is erased. */
     private fun veil() {
         veils++
@@ -676,6 +689,11 @@ class Core(private val app: Application) {
             }
             // A circle being shot is in the database.
             pages.removeAll { it != Page.Home && !it.outlives(secret) }
+            // Unlike what other programs give, a set out of a hidden letter tells of it.
+            if (shared?.from?.first in secret) {
+                shared = null
+                pages.remove(Page.Share)
+            }
             endViewing()
         }
         // With the words typed there. A photo being edited in the chat above it stays.
@@ -737,6 +755,9 @@ class Core(private val app: Application) {
     private val pending = mutableMapOf<Long, Words>()
     private var saving: Job? = null
 
+    /** The chat and the list that is being written for it, as long as its page is open: [lock] writes the last letters. */
+    var listing: Pair<Long, () -> Listed?>? = null
+
     /** In line behind a letter that is just being sent: its text must not come back as a draft. */
     suspend fun draft(chat: Long) = pending[chat] ?: ask(lane) { it.draft(chat).words }?.let { pending[chat] ?: it }
 
@@ -764,6 +785,40 @@ class Core(private val app: Application) {
         // The storage may be full: then the text is nowhere but in the field.
         if (!gone && now != null && session.value === now) pending.putIfAbsent(chat, text)
         return gone
+    }
+
+    /** Sends a sticker [instead] of the emoji that has brought it up, or beside what has been typed. The emoji goes from the draft with it. */
+    suspend fun stick(chat: Long, to: Long?, at: StickerPlace, instead: Words?): Boolean {
+        val now = session.value
+        // Locked while it waits, the lock would write the emoji after the sticker has gone.
+        val held = instead != null && pending.remove(chat, instead)
+        val gone = ask(lane) { s ->
+            // The sticker may not go, and by then the lock may have come.
+            if (held) store(s, chat, instead)
+            s.sendSticker(chat, to, at)
+            // Whatever was typed after the emoji is written after this.
+            if (instead != null) store(s, chat, Words(""))
+            true
+        } != null
+        if (held && !gone && now != null && session.value === now) pending.putIfAbsent(chat, instead)
+        return gone
+    }
+
+    /** What another program says about its file. One that is silent is not waited for: copying goes on without that, and it can be cancelled. */
+    suspend fun about(file: Uri): Offered {
+        val said = soon { app.contentResolver.about(file) } ?: return Offered(file.named(), null)
+        return if (said.size != null) said else Offered(said.name, soon(measuring) { app.contentResolver.room(file) })
+    }
+
+    /** Threads of their own: a silent program must not take away those that all others work on. It keeps them after we have stopped waiting. */
+    private val asking = Dispatchers.IO.limitedParallelism(32)
+
+    /** Apart from the names: a cloud may load the whole file before it tells the size. */
+    private val measuring = Dispatchers.IO.limitedParallelism(4)
+
+    suspend fun <T> soon(where: CoroutineDispatcher = asking, wait: Duration = 5.seconds, ask: () -> T): T? {
+        val asked = scope.async(where) { ask() }
+        return withTimeoutOrNull(wait) { asked.await() }
     }
 
     /** Deletes [chats] and what was not finished in them: with somebody from a common group the same chat may begin again. */
@@ -858,7 +913,7 @@ class Core(private val app: Application) {
                         work(s)
                     } catch (e: Trouble) {
                         // Deleted or hidden while its page was still there: nobody has done anything wrong.
-                        if (chat != null && chat != TALES && talks.value.orEmpty().none { it.id == chat }) null else throw e
+                        if (chat != null && chat > EVERY && talks.value.orEmpty().none { it.id == chat }) null else throw e
                     }
                 }
             }
@@ -950,9 +1005,9 @@ class Core(private val app: Application) {
     /** How many times a set of stickers was added or removed. */
     var sets by mutableIntStateOf(0)
 
-    /** The first look at a sticker that has been checked. */
-    fun keep(blob: Long, still: ImageBitmap) {
-        pictures.put(blob to true, still)
+    /** The first look at a sticker that has been checked. Another database has other files under the same numbers. */
+    fun keep(from: Session?, blob: Long, still: ImageBitmap) {
+        if (from != null && session.value === from) pictures.put(blob to true, still)
     }
 
     /** The letter has disappeared: its photo does not stay in memory. */
@@ -977,18 +1032,18 @@ class Core(private val app: Application) {
         // Not in the scope of the page: closed at this very moment, it would leave the file open.
         val watched = object : Watched {
             // A copy of the list: this is asked on another thread, and the main one may be shortening it.
-            override fun open() = visible.value && pages.toList().last() === page
+            override fun isShown() = visible.value && pages.toList().last() === page
         }
         // Whoever leaves before its turn comes keeps it unopened, and there is nothing to tell them.
         val blob = ask {
             try {
                 it.openOnce(page.chat, page.seq, watched)
             } catch (e: Trouble) {
-                if (watched.open()) throw e else null
+                if (watched.isShown()) throw e else null
             }
         } ?: return@async null
         // While it was being opened, the person has left.
-        if (!watched.open()) return@async null.also { tell { it.dropFile(blob) } }
+        if (!watched.isShown()) return@async null.also { tell { it.dropFile(blob) } }
         Viewing(blob).also { viewing = it }
     }.await()
 
@@ -1076,6 +1131,8 @@ class Core(private val app: Application) {
         val old = session.value ?: return renewing.update { false }
         endViewing()
         val drafts = pending.toMap()
+        val list = listing?.let { (chat, read) -> chat to read() }
+        listing = null
         val once = studio.once.toMap()
         val closing = studio.close()
         pending.clear()
@@ -1107,6 +1164,7 @@ class Core(private val app: Application) {
             // The last second of a recording has to reach the chat, but the keys do not wait for ever.
             withTimeoutOrNull(5_000) { closing.joinAll() }
             for ((chat, text) in drafts) store(old, chat, text)
+            list?.let { (chat, points) -> quietly { old.keepList(chat, points) } }
             // Set a moment ago, the mark may not have been written yet. Without a recording it is of no effect.
             for ((chat, mark) in once) quietly { old.markOnce(chat, mark) }
             old.lock()

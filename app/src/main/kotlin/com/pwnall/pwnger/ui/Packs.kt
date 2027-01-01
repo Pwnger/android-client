@@ -35,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -51,17 +52,17 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
-import com.pwnall.pwnger.Oversize
 import com.pwnall.pwnger.PACK
 import com.pwnall.pwnger.R
 import com.pwnall.pwnger.Shared
-import com.pwnall.pwnger.about
 import com.pwnall.pwnger.core
 import com.pwnall.pwnger.failure
-import com.pwnall.pwnger.readFile
+import com.pwnall.pwnger.pack
 import com.pwnall.pwnger.writeFile
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uniffi.msgr.Address
@@ -73,7 +74,6 @@ import uniffi.msgr.StickerPack
 import uniffi.msgr.StickerPlace
 import uniffi.msgr.StickerSet
 import uniffi.msgr.Trouble
-import uniffi.msgr.openPack
 import uniffi.msgr.stickerMaker
 
 /** A line of the panel: the name of a set or one of its stickers. */
@@ -166,8 +166,8 @@ fun PackLetter(m: Letter, set: Content.Pack, chat: Long, hold: () -> Unit) {
     Column(Modifier.widthIn(min = 220.dp)) {
         val open = { if (set.ready) core.go(Page.Pack(chat = chat, seq = m.seq)) }
         Row(Modifier.combinedClickable(onLongClickLabel = stringResource(R.string.actions), onLongClick = hold, onClick = open).padding(12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            // Somebody's picture may show anything: it waits until the set is opened.
-            if (set.ready && (m.outgoing || !core.settings.blur)) Sticker(set.blob, DpSize(56.dp, 56.dp), remember(m.seq) { Play(1) }) { core.ask { s -> s.setIn(chat, m.seq).use { it.open(0) } } }
+            // Somebody's picture may show anything: whatever the settings say, it waits until the set is opened.
+            if (set.ready && m.outgoing) Sticker(set.blob, DpSize(56.dp, 56.dp), remember(m.seq) { Play(1) }) { core.ask { s -> s.setIn(chat, m.seq).use { it.open(0) } } }
             else Glyph(R.drawable.ic_mood, Modifier.background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(16.dp)).padding(16.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
             Column(Modifier.weight(1f, false)) {
                 Text(set.name, style = MaterialTheme.typography.titleMedium)
@@ -192,16 +192,14 @@ fun PackPage(page: Page.Pack) {
     val pack by produceState<StickerPack?>(null, page) {
         value = when {
             page.file == null -> core.ask { s -> page.kept?.let(s::keptSet) ?: page.chat?.let { s.setIn(it, page.seq) } }
-            else -> withContext(Dispatchers.IO) {
-                try {
-                    // No set is that large, and the core says so.
-                    val raw = try { readFile(files, page.file) } catch (_: Oversize) { ByteArray(0) }
-                    openPack(files.about(page.file).name, raw)
-                } catch (e: Trouble) {
-                    null.also { wrong = e.message }
-                } catch (_: IOException) {
-                    null.also { wrong = words.getString(R.string.file_failed) }
-                }
+            else -> try {
+                // The name first: some clouds give nothing else while a file of theirs is open.
+                val name = core.about(page.file).name
+                core.studio.fetch(page.file) { it.pack(name) }
+            } catch (e: Trouble) {
+                null.also { wrong = e.message }
+            } catch (_: IOException) {
+                null.also { wrong = words.getString(R.string.file_failed) }
             }
         }
         // Said already, and there is nothing to show.
@@ -214,28 +212,44 @@ fun PackPage(page: Page.Pack) {
     }
     var busy by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
+    val here = rememberCoroutineScope()
     val save = rememberErrand(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
-        val now = pack
-        if (uri != null && now != null) scope.launch(Dispatchers.IO) {
-            val said = try {
-                writeFile(files, uri) { it.write(now.file().bytes) }
-                R.string.pack_saved
-            } catch (e: IOException) {
-                failure(e)
+        if (uri != null) here.launch {
+            // Made anew while the person was choosing a place, the page may still be reading the set.
+            val now = snapshotFlow { pack }.filterNotNull().first()
+            scope.launch(Dispatchers.IO) {
+                val said = try {
+                    writeFile(files, uri) { it.write(now.file().bytes) }
+                    R.string.pack_saved
+                } catch (e: IOException) {
+                    failure(e)
+                }
+                core.say(words.getString(said))
             }
-            core.say(words.getString(said))
         }
     }
     val now = pack
+    // A set is not shown in part: with one sticker damaged there is nothing to add or to give away.
+    val whole by produceState(false, now) {
+        if (now == null) return@produceState
+        try {
+            withContext(Dispatchers.Default) { now.check() }
+            value = true
+        } catch (e: Trouble) {
+            wrong = e.message
+        }
+    }
     Sheet(now?.name() ?: stringResource(R.string.pack)) {
         wrong?.let { return@Sheet Wrong(it) }
-        if (now == null) return@Sheet Waiting()
+        if (now == null || !whole) return@Sheet Waiting()
         val all = remember(now) { now.stickers() }
         Text(pluralStringResource(R.plurals.sticker_count, all.size, all.size), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly, Arrangement.spacedBy(4.dp)) {
             all.forEachIndexed { i, sticker ->
                 Column(Modifier.padding(4.dp).widthIn(max = 104.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Pick(i, sticker.spoken, 96.dp, 1, { it.again() }) { withContext(Dispatchers.Default) { now.open(i) } }
+                    Pick(i, sticker.spoken, 96.dp, 1, { it.again() }) {
+                        withContext(Dispatchers.Default) { now.open(i) }
+                    }
                     Text(sticker.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
                     Text(sticker.emoji.joinToString(""), maxLines = 1, style = MaterialTheme.typography.bodyMedium)
                 }
@@ -255,7 +269,7 @@ fun PackPage(page: Page.Pack) {
                 }
             }
         }
-        Second(stringResource(R.string.pack_send), icon = R.drawable.ic_send) { core.offer(Shared(null, emptyList(), null, now)) }
+        Second(stringResource(R.string.pack_send), icon = R.drawable.ic_send) { core.offer(Shared(null, emptyList(), null, now, page.chat?.let { it to page.seq })) }
         Second(stringResource(R.string.to_phone), icon = R.drawable.ic_download) { save.launch(now.full() + PACK) }
         Cards(stringResource(R.string.pack_full)) {
             SelectionContainer(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow).padding(16.dp)) { Text(now.full(), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodyMedium) }

@@ -100,7 +100,7 @@ class DeskTest : Stage() {
         friend.sendText(me, null, friend.invite("Вера").link)
         until("the invitation") { only.last?.content.let { it as? Content.Text }?.links?.singleOrNull()?.takeIf { it.own } }
         screen.onNode(hasText("msgr:2:", substring = true), useUnmergedTree = true).performTouchInput { click(center) }
-        until("page of the link") { core.pages.last().takeIf { it == Page.Open } }
+        until("page of the link") { core.pages.last() as? Page.Follow }
     }
 
     @Test
@@ -241,11 +241,19 @@ class DeskTest : Stage() {
         shot("revealed")
         type("Поиск", "тайное")
         tap("тайное письмо")
-        until("chat open") { core.pages.last() as? Page.Chat }
+        val secret = until("chat open") { core.pages.last() as? Page.Chat }.id
+        val seq = core.session.value!!.messages(secret, 1).single().seq
+        // A link and a set out of its letters go with it.
+        screen.runOnUiThread {
+            core.go(Page.Follow(secret, "msgr:тайное"))
+            core.shared = Shared("набор", emptyList(), null, from = secret to seq)
+            core.go(Page.Share)
+        }
         // Left the screen: hidden again, from an open page too.
         away()
         assertEquals(listOf("Вера"), names())
         assertEquals(Page.Home, core.pages.last())
+        assertNull(core.shared)
         until("core forgot the password") { core.session.value!!.contacts().takeIf { it.size == 1 } }
 
         // Show always.

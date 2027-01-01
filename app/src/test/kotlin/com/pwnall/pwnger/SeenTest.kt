@@ -18,12 +18,13 @@ import uniffi.msgr.Fate
 import uniffi.msgr.Letter
 import uniffi.msgr.NoHandle
 import uniffi.msgr.Session
+import uniffi.msgr.Turned
 import uniffi.msgr.Words
 
 /** What the chat reports as read: a letter below the edge of the screen is not. */
 class SeenTest {
     private fun letter(seq: Long, content: Content = Content.Text(Words("$seq"), emptyList(), "$seq", null), lasts: Int = 0, due: Long? = null, fate: Fate = Fate.RECEIVED) = Letter(
-        seq, seq, false, fate, content, null, 0, 0, lasts, due, emptyList(), emptyList(), false, null, null, false, false, false, null,
+        seq, seq, false, fate, content, null, 0, 0, lasts, due, emptyList(), emptyList(), false, null, null, false, false, false, null, Turned.NO,
     )
 
     @Test
@@ -89,6 +90,9 @@ class SeenTest {
         assertFalse(news(photo(false), listOf(1), setOf(1), 1))
         assertTrue(news(photo(true), listOf(1), setOf(1), 1))
         assertFalse(news(photo(true, 99), listOf(1), setOf(1), 1))
+        fun set(ready: Boolean) = rows(listOf(letter(1, Content.Pack(7, "Cats", 2, ready), 60)))
+        assertFalse(news(set(false), listOf(1), setOf(1), 1))
+        assertTrue("a set of stickers too", news(set(true), listOf(1), setOf(1), 1))
         val taken = rows(listOf(letter(1, Content.Photo(7, 10, 10, false), 60, fate = Fate.CANCELLED)))
         assertTrue("it will never come", news(taken, listOf(1), setOf(1), 1))
     }

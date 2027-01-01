@@ -104,6 +104,11 @@ sealed interface Page {
     data object Share : Page
     data object Invite : Page
     data object Open : Page
+    /** The same for a link of ours out of a letter in this chat. */
+    data class Follow(val chat: Long, val link: String) : Page {
+        // This name goes into the state of the screen, and the system stores that: the link must not be there.
+        override fun toString() = "Follow($chat)"
+    }
     data object NewGroup : Page
     data object NewChannel : Page
     data object Link : Page
@@ -113,6 +118,7 @@ sealed interface Page {
     data object Search : Page
     data object Backup : Page
     data object Looks : Page
+    data object Tongues : Page
     data object Words : Page
     data object Password : Page
     data object Duress : Page
@@ -127,6 +133,7 @@ val Page.about
         is Page.Checklist -> chat
         is Page.Media -> chat
         is Page.Pack -> chat
+        is Page.Follow -> chat
         is Page.Photo -> chat
         is Page.Once -> chat
         is Page.Watch -> chat
@@ -294,7 +301,7 @@ private fun Show(page: Page) = when (page) {
     Page.Profile -> ProfilePage()
     Page.Share -> SharePage()
     Page.Invite -> InvitePage()
-    Page.Open -> OpenPage()
+    Page.Open, is Page.Follow -> OpenPage(page)
     Page.NewGroup -> NewGroupPage()
     Page.NewChannel -> NewChannelPage()
     Page.Link -> LinkPage()
@@ -304,6 +311,7 @@ private fun Show(page: Page) = when (page) {
     Page.Search -> SearchPage()
     Page.Backup -> BackupPage()
     Page.Looks -> LooksPage()
+    Page.Tongues -> TonguesPage()
     Page.Words -> WordsPage()
     Page.Password -> PasswordPage()
     Page.Duress -> DuressPage()

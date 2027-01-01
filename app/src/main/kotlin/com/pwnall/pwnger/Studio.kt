@@ -11,11 +11,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.pwnall.pwnger.ui.Review
 import java.io.IOException
+import java.io.InputStream
 import java.nio.ByteBuffer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
@@ -31,7 +33,6 @@ import uniffi.msgr.StickerPack
 import uniffi.msgr.Trouble
 import uniffi.msgr.Unsent
 import uniffi.msgr.mostStories
-import uniffi.msgr.openPack
 import uniffi.msgr.ours
 import uniffi.msgr.storyRoom
 
@@ -106,6 +107,9 @@ class Studio(private val app: Application, private val core: Core) {
     /** A photo does not wait for them, only for the photos before it: until it is written, it is nowhere else. */
     private val easel = Mutex()
 
+    /** What comes from other programs waits only for its like: a cloud that is silent must not hold up a recording or a shot from the camera. */
+    private val cart = Mutex()
+
     fun start(new: Take) {
         if (take != null) return
         take = new
@@ -168,16 +172,18 @@ class Studio(private val app: Application, private val core: Core) {
             return After.Drop
         }
         if (t is Filmer) {
-            var (blob, clip) = withContext(Dispatchers.IO) { t.blob to clip { it.setDataSource(BlobMedia(t.session, t.blob)) } }
-            // Half of the frame is empty: there is nothing to choose, so it goes away at once. A story is compressed when it is published.
-            if (clip.tall && !t.used && here) finish(app, t.session, blob, clip, null, Inset(), false) {}?.let {
-                blob = it.blob
-                clip = it.clip
-            }
             val mark = once[t.chat] ?: t.along?.once ?: t.once
-            withContext(Dispatchers.IO) { t.session.attach(t.chat, blob, Shape.Circle(clip.ms), mark) }
+            suspend fun keep(blob: Long, clip: Clip) = withContext(Dispatchers.IO) { t.session.attach(t.chat, blob, Shape.Circle(clip.ms), mark) }
+            val clip = withContext(Dispatchers.IO) { clip { it.setDataSource(BlobMedia(t.session, t.blob)) } }
+            // Before it is compressed: that may fail or be given up.
+            keep(t.blob, clip)
             // With two cameras the person first decides where the second one goes.
             if (t.used) return After.Keep
+            // Half of the frame is empty: there is nothing to choose, so it goes away at once. A story is compressed when it is published.
+            if (clip.tall && here) {
+                t.kept = true
+                press.withLock { finish(app, t.session, t.blob, clip, null, Inset(), false) {} }?.let { keep(it.blob, it.clip) }
+            }
         }
         if (then != After.Send || core.session.value !== t.session) return After.Keep
         send(t.chat, t.along, null)
@@ -208,10 +214,27 @@ class Studio(private val app: Application, private val core: Core) {
         look(s, chat)
     }
 
+    /** What another program gives. */
+    suspend fun <T> fetch(from: Uri, read: (InputStream) -> T): T = withContext(Dispatchers.IO) { open(from).wanted { read(it) } }
+
+    /** The same for a picture, which the system reads by itself: whoever gives it up does not wait for the end. */
+    private suspend fun <T> picture(read: () -> T): T = core.scope.async(Dispatchers.IO) { read() }.await()
+
+    /** A cloud may be silent for ever: whoever gives it up does not wait for it. One that opens too late is closed. */
+    private suspend fun open(from: Uri): InputStream {
+        val coming = core.scope.async(Dispatchers.IO) { app.contentResolver.read(from) }
+        return try {
+            coming.await()
+        } catch (e: CancellationException) {
+            core.scope.launch(Dispatchers.IO) { quietly { coming.await().close() } }
+            throw e
+        }
+    }
+
     private suspend fun drop(s: Session, chat: Long) = withContext(Dispatchers.IO) { s.attach(chat, null, null) }
 
-    fun photo(chat: Long, from: Uri) = make(chat, R.string.making, turn = easel) { s, making ->
-        val file = withContext(Dispatchers.IO) { readPhoto(app.contentResolver, from) }
+    fun photo(chat: Long, from: Uri) = make(chat, R.string.making, turn = cart) { s, making ->
+        val file = picture { photoOf(app.contentResolver, from) }
         making.post { s.sendPhoto(chat, null, file, false) }
     }
 
@@ -222,9 +245,8 @@ class Studio(private val app: Application, private val core: Core) {
     }
 
     /** Any picture becomes a sticker, also one that moves. */
-    fun sticker(chat: Long, to: Long?, from: Uri) = make(chat, R.string.making, turn = easel) { s, making ->
-        val file = withContext(Dispatchers.IO) { readFile(app.contentResolver, from) }
-        val whole = ByteBuffer.allocateDirect(file.size).put(file).apply { flip() }
+    fun sticker(chat: Long, to: Long?, from: Uri) = make(chat, R.string.making, turn = cart) { s, making ->
+        val whole = picture { stickerOf(app.contentResolver, from).let { ByteBuffer.allocateDirect(it.size).put(it).apply { flip() } } }
         making.post { s.sendOwnSticker(chat, s.still(chat, to), whole) }
     }
 
@@ -261,18 +283,20 @@ class Studio(private val app: Application, private val core: Core) {
     }
 
     /** A set of stickers: checked whole before it goes. */
-    fun pack(chat: Long, to: Long?, open: () -> StickerPack) = make(chat, R.string.making, turn = easel) { s, making ->
-        val pack = withContext(Dispatchers.IO) { open() }
+    fun pack(chat: Long, to: Long?, open: suspend () -> StickerPack) = make(chat, R.string.making, turn = cart) { s, making ->
+        val pack = open()
+        // On a slow phone this takes long, and whoever gives it up does not wait.
+        core.scope.async(Dispatchers.Default) { pack.check() }.await()
         making.post { s.sendSet(chat, s.still(chat, to), pack) }
     }
 
     /** The file goes as it is, with everything that is written inside. Only a set of stickers is known by its name and goes as a set. */
-    fun file(chat: Long, to: Long?, from: Uri, about: Offered) = if (about.name.endsWith(PACK, true)) pack(chat, to) { openPack(about.name, readFile(app.contentResolver, from)) } else make(chat, R.string.copying) { s, making ->
+    fun file(chat: Long, to: Long?, from: Uri, about: Offered) = if (about.name.endsWith(PACK, true)) pack(chat, to) { fetch(from) { it.pack(about.name) } } else make(chat, R.string.copying, turn = cart) { s, making ->
         // Cancelled at the very end, the answer of the work would be thrown away and the copy would stay.
         var copy: Long? = null
         try {
             withContext(Dispatchers.IO) {
-                copy = s.take(app.contentResolver, from) { at ->
+                copy = s.take(open(from)) { at ->
                     // Copying does not stop by itself, and a cancelled file must not go.
                     ensureActive()
                     about.size?.let { making.part = (at.toFloat() / it).coerceAtMost(1f) }
@@ -310,6 +334,8 @@ class Studio(private val app: Application, private val core: Core) {
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
+        // Given up, it may fail just because of that.
+        currentCoroutineContext().ensureActive()
         // The database is closed: nobody is left to hear about it.
         if (core.session.value === s) when (e) {
             is TooLong -> say(R.string.too_big)
@@ -329,6 +355,7 @@ class Studio(private val app: Application, private val core: Core) {
         take?.let {
             it.once = once[it.chat] == true
             it.stop()
+            if (it.kept) it.job?.cancel()
         }
         take = null
         makings.toList().forEach { it.job?.cancel() }
