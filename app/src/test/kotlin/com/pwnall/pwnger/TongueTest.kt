@@ -37,15 +37,15 @@ class TongueTest : Stage() {
         tap("Выберите")
         type("Найти язык", "рус")
         tap("Русский")
-        tap("Загрузить")
+        tap("Через Tor")
         until("a part") { session.tongues().all.singleOrNull()?.takeIf { it.got in 1..<it.size } }
         shot("tongues-half")
         broken.delete()
         tap("Добавить язык")
         type("Найти язык", "čeština")
         tap("Чешский")
-        tap("Загрузить")
-        until("both languages") { session.tongues().all.takeIf { all -> all.size == 2 && all.all { it.ready } } }
+        tap("Напрямую")
+        until("both languages") { session.tongues().all.takeIf { all -> all.size == 2 && all.all { it.ready && it.direct != it.own } } }
         see("Čeština")
         shot("tongues")
 

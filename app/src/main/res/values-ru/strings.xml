@@ -672,7 +672,9 @@
     <string name="tongue_add">Добавить язык</string>
     <string name="tongue_find">Найти язык</string>
     <string name="tongue_waits">Продолжится, как только будет связь с Tor.</string>
-    <string name="tongue_take">Через Tor с сайта Mozilla, создателей Firefox, будет скачано %s. Сайт увидит, что кто-то из сети Tor берёт этот язык, но не узнает кто. Это единственный случай, когда приложение обращается к сайту.</string>
+    <string name="tongue_take">С сайта Mozilla, создателей Firefox, будет скачано %s.\n\nЧерез Tor сайт видит, что кто-то берёт этот язык, но не видит кто.\n\nНапрямую обычно быстрее и работает без Tor, но сайт видит ваш адрес в интернете, а провайдер — что вы обращаетесь к этому сайту.</string>
+    <string name="tongue_tor">Через Tor</string>
+    <string name="tongue_direct">Напрямую</string>
     <string name="tongue_take_nothing">Скачивать для него ничего не нужно.</string>
     <string name="tongue_remove">Удалить: %s</string>
     <string name="tongue_remove_about">Файлы языка удалятся. Уже переведённое останется. Скачать их снова можно в любой момент.</string>

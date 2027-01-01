@@ -656,7 +656,9 @@
     <string name="tongue_add">Add a language</string>
     <string name="tongue_find">Find a language</string>
     <string name="tongue_waits">Goes on as soon as there is a connection to Tor.</string>
-    <string name="tongue_take">%s will be downloaded through Tor from a site of Mozilla, the makers of Firefox. The site sees that somebody in the Tor network takes this language, and not who. This is the only time the app turns to a site.</string>
+    <string name="tongue_take">%s will be downloaded from a site of Mozilla, the makers of Firefox.\n\nThrough Tor the site sees that somebody takes this language, and not who.\n\nDirectly it is usually faster and works without Tor, but the site sees your internet address, and your provider sees that you turn to this site.</string>
+    <string name="tongue_tor">Through Tor</string>
+    <string name="tongue_direct">Directly</string>
     <string name="tongue_take_nothing">Nothing has to be downloaded for it.</string>
     <string name="tongue_remove">Delete: %s</string>
     <string name="tongue_remove_about">The files of the language will be deleted. What has been translated stays. You can download them again at any time.</string>

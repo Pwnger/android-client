@@ -84,7 +84,7 @@ fun TonguesPage() {
                 Note(stringResource(R.string.tongue_others_about))
             }
         }
-        Appear(now.all.any { !it.ready } && status?.link !is Link.Ready) { Note(stringResource(R.string.tongue_waits)) }
+        Appear(now.all.any { !it.ready && !it.direct } && status?.link !is Link.Ready) { Note(stringResource(R.string.tongue_waits)) }
     }
     picking?.let { mine ->
         val here = state?.all.orEmpty().filter { !it.own }.map { it.code }
@@ -92,13 +92,13 @@ fun TonguesPage() {
         Pick(stringResource(if (mine) R.string.tongue_own else R.string.tongue_add), fit, mine, { picking = null }) { asked = it to mine }
     }
     asked?.let { (offer, mine) ->
-        Take(offer.name, (if (mine) offer.own else offer.read) ?: 0, { asked = null }) {
-            core.tell { if (mine) it.setTongue(offer.code) else it.addTongue(offer.code) }
+        Take(offer.name, (if (mine) offer.own else offer.read) ?: 0, { asked = null }) { direct ->
+            core.tell { if (mine) it.setTongue(offer.code, direct) else it.addTongue(offer.code, direct) }
         }
     }
     removing?.let { gone ->
         Sure(stringResource(R.string.tongue_remove, gone.name), stringResource(R.string.tongue_remove_about), stringResource(R.string.delete), { removing = null }) {
-            core.tell { if (gone.own) it.setTongue(null) else it.removeTongue(gone.code) }
+            core.tell { if (gone.own) it.setTongue(null, false) else it.removeTongue(gone.code) }
         }
     }
 }
@@ -159,13 +159,16 @@ private fun Pick(title: String, offers: List<TongueOffer>, mine: Boolean, close:
     }
 }
 
-/** Nothing is downloaded before the person has been told how much it is and from where it comes. */
+/** Nothing is downloaded before the person has been told how much it is, from where it comes, and has chosen the way: true is past Tor. */
 @Composable
-private fun Take(name: String, bytes: Long, close: () -> Unit, then: () -> Unit) {
+private fun Take(name: String, bytes: Long, close: () -> Unit, then: (Boolean) -> Unit) {
     if (core.hidden) return
     AlertDialog(
         onDismissRequest = close,
-        confirmButton = { TextButton({ close(); then() }) { Text(stringResource(if (bytes > 0) R.string.download else R.string.done)) } },
+        confirmButton = {
+            TextButton({ close(); then(false) }) { Text(stringResource(if (bytes > 0) R.string.tongue_tor else R.string.done)) }
+            if (bytes > 0) TextButton({ close(); then(true) }) { Text(stringResource(R.string.tongue_direct)) }
+        },
         dismissButton = { TextButton(close) { Text(stringResource(R.string.cancel)) } },
         icon = { Glyph(R.drawable.ic_translate) },
         title = { Text(name, textAlign = TextAlign.Center) },
