@@ -85,6 +85,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -97,6 +98,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.graphics.shapes.Morph
@@ -369,14 +371,16 @@ private fun Eye(take: Filmer, main: Boolean, modifier: Modifier) = AndroidEmbedd
     }
 }
 
-/** The place of the second camera on the circle. */
+/** The place of the second camera on the circle. The film is the same in every language, so nothing is mirrored here. */
 @Composable
-private fun Window(spot: Inset, content: @Composable BoxScope.(side: Int) -> Unit) = BoxWithConstraints(Modifier.fillMaxSize().padding(8.dp)) {
-    val side = constraints.maxWidth
-    Box(
-        Modifier.offset { IntOffset(((spot.at.x - spot.half) * side).roundToInt(), ((spot.at.y - spot.half) * side).roundToInt()) }
-            .size(maxWidth * (spot.half * 2)),
-    ) { content(side) }
+private fun Window(spot: Inset, content: @Composable BoxScope.(side: Int) -> Unit) = CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+    BoxWithConstraints(Modifier.fillMaxSize().padding(8.dp)) {
+        val side = constraints.maxWidth
+        Box(
+            Modifier.offset { IntOffset(((spot.at.x - spot.half) * side).roundToInt(), ((spot.at.y - spot.half) * side).roundToInt()) }
+                .size(maxWidth * (spot.half * 2)),
+        ) { content(side) }
+    }
 }
 
 /** A recording that waits for a decision and what has already been decided. */
@@ -451,15 +455,18 @@ fun Reviewing(review: Review, player: Player, cinema: Cinema, mark: @Composable 
                 }
             }
             val trim = stringResource(R.string.trim)
-            if (!review.broken && review.ms > 2 * SHORTEST_MS) RangeSlider(
-                review.trim,
-                {
-                    player.stop()
-                    review.choose(it)
-                    if (review.circle) cinema.cut(review.span)
-                },
-                Modifier.padding(horizontal = 16.dp).semantics { contentDescription = trim },
-            )
+            // A recording runs from left to right in every language, like the waves above.
+            if (!review.broken && review.ms > 2 * SHORTEST_MS) CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                RangeSlider(
+                    review.trim,
+                    {
+                        player.stop()
+                        review.choose(it)
+                        if (review.circle) cinema.cut(review.span)
+                    },
+                    Modifier.padding(horizontal = 16.dp).semantics { contentDescription = trim },
+                )
+            }
         }
     }
 }

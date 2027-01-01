@@ -47,6 +47,7 @@ import com.pwnall.pwnger.ui.summary
 import com.pwnall.pwnger.ui.title
 import uniffi.msgr.Session
 import uniffi.msgr.Standing
+import uniffi.msgr.isErasing
 
 private const val LINK = "link"
 private const val LETTERS = "letters"
@@ -165,6 +166,8 @@ class LinkService : Service() {
                 if (session == null) {
                     // Under the cover a notification that goes and comes back would tell the password of duress from the ordinary one.
                     core.renewing.first { !it }
+                    // Until the former database has been overwritten its password opens what is left of it: the phone must not stop us.
+                    while (isErasing()) delay(300)
                     if (begun && core.session.value == null) stopSelf()
                     return@collectLatest
                 }

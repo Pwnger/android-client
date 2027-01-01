@@ -48,7 +48,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.AndroidClipboard
 import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavEntry
@@ -119,6 +121,8 @@ sealed interface Page {
     data object Backup : Page
     data object Looks : Page
     data object Tongues : Page
+    /** Languages to download. Somebody has written in the [sought] one. */
+    data class Languages(val sought: String? = null) : Page
     data object Words : Page
     data object Password : Page
     data object Duress : Page
@@ -242,8 +246,9 @@ private fun Pages() {
     val slide = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
     val size = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
     val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
-    fun ahead() = (slideInHorizontally(slide) { it / 5 } + fadeIn(fade)) togetherWith (scaleOut(size, 0.94f) + fadeOut(fade))
-    fun back(): ContentTransform = (scaleIn(size, 0.94f) + fadeIn(fade)) togetherWith (slideOutHorizontally(slide) { it / 5 } + fadeOut(fade))
+    val side = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
+    fun ahead() = (slideInHorizontally(slide) { side * it / 5 } + fadeIn(fade)) togetherWith (scaleOut(size, 0.94f) + fadeOut(fade))
+    fun back(): ContentTransform = (scaleIn(size, 0.94f) + fadeIn(fade)) togetherWith (slideOutHorizontally(slide) { side * it / 5 } + fadeOut(fade))
     NavDisplay(
         backStack = core.pages,
         onBack = core::back,
@@ -312,6 +317,7 @@ private fun Show(page: Page) = when (page) {
     Page.Backup -> BackupPage()
     Page.Looks -> LooksPage()
     Page.Tongues -> TonguesPage()
+    is Page.Languages -> LanguagesPage(page)
     Page.Words -> WordsPage()
     Page.Password -> PasswordPage()
     Page.Duress -> DuressPage()

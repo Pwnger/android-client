@@ -77,6 +77,7 @@ import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.pluralStringResource
@@ -88,6 +89,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pwnall.pwnger.After
@@ -242,6 +244,7 @@ private fun BoxScope.Tales(page: Page.Tale, talk: Talk.Person, tales: List<Story
     }
     // A film sees to it by itself. Loading ends by itself too, one way or the other.
     val runs = state == Loading.No || state is Loading.Comes || photo && drawn && !still && !alone
+    val left = LocalLayoutDirection.current == LayoutDirection.Rtl
     val spoken = stringResource(R.string.stories_of, talk.name) + ", ${at + 1}/${tales.size}"
     val (following, former) = stringResource(R.string.next_story) to stringResource(R.string.previous_story)
     Box(
@@ -260,7 +263,10 @@ private fun BoxScope.Tales(page: Page.Tale, talk: Talk.Person, tales: List<Story
                     }
                 },
                 onLongPress = { held = true },
-            ) { if (typing) focus.clearFocus() else turn(if (it.x < size.width / 3) -1 else 1) }
+            ) {
+                val from = if (left) size.width - it.x else it.x
+                if (typing) focus.clearFocus() else turn(if (from < size.width / 3) -1 else 1)
+            }
         }, Alignment.Center,
     ) {
         when (state) {

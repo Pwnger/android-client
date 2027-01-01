@@ -40,6 +40,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -86,6 +87,7 @@ import uniffi.msgr.Link
 import uniffi.msgr.Network
 import uniffi.msgr.Trouble
 import uniffi.msgr.bridges
+import kotlinx.coroutines.isActive
 
 /** Connection: how it is now, what happened and how to start over. */
 @Composable
@@ -636,7 +638,9 @@ fun DuressPage() {
     val real = secret()
     val new = secret()
     val again = secret()
-    val on by produceState(false) { value = core.ask { it.hasDuress() } == true }
+    val on by produceState(false, core.forced) { value = core.ask { it.hasDuress() } == true }
+    // Opened anew meanwhile, the page is another one, with something else typed in it.
+    val visit = rememberCoroutineScope()
     fun set(password: String?) = work.run {
         val finger = core.finger
         core.ask(real.string) { s, now ->
@@ -646,7 +650,7 @@ fun DuressPage() {
         } ?: return@run
         core.forced++
         core.say(words.getString(if (password == null) R.string.duress_removed else R.string.duress_set))
-        if (core.pages.last() == Page.Duress) core.back()
+        if (visit.isActive && core.pages.last() == Page.Duress) core.back()
     }
     fun save() {
         val trouble = problem(new.string, again.string)

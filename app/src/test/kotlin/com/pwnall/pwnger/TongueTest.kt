@@ -2,7 +2,6 @@ package com.pwnall.pwnger
 
 import java.io.File
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Test
 import uniffi.msgr.Turned
 
@@ -17,40 +16,56 @@ class TongueTest : Stage() {
         val chat = core.talks.value!!.single().id
         val session = core.session.value!!
         friend.sendText(me, null, "Ahoj, jak se máš?")
-        // Nothing has been downloaded, and nothing is without a question: by hand one only gets to the page.
+        // Nothing has been downloaded, and nothing is without a question. By hand one gets to the page of downloads, where the
+        // general package waits.
         hold("Ahoj")
         tap("Перевести")
-        see("Ваш язык")
-        assertEquals(null to 0, session.tongues().run { own to all.size })
-
-        tap("Выберите")
-        shot("tongues-pick")
-        type("Найти язык", "рус")
-        tap("Русский")
-        see("создателей Firefox")
+        see("Скачать общий пакет?")
+        tap("К языкам")
+        see("Отличает языки друг от друга и переводит на ваш: Русский")
+        shot("tongues-all")
+        type("Найти язык", "чеш")
+        gone("Общий пакет")
+        tap("Скачать: Čeština · Чешский")
+        see("Общий пакет придёт вместе с ним")
         shot("tongues-take")
         tap("Отмена")
         gone("создателей Firefox")
-        assertNull(session.tongues().own)
+        assertEquals("ru" to 0, session.tongues().run { own to all.size })
+        back()
+        // Switched on, a chat asks for the same.
+        tap("Petr")
+        tap("Переводить новые сообщения")
+        tap("Отмена")
+        see("Общий пакет не скачан")
+        back()
+
+        settings()
+        tap("Перевод")
+        see("Переводить на")
+        see("Пока пусто")
+        shot("tongues-none")
         // The connection breaks halfway: what has come stays, and one sees how much.
         val broken = File(lab, "broken").apply { writeText("") }
-        tap("Выберите")
-        type("Найти язык", "рус")
-        tap("Русский")
+        tap("Скачать языки")
+        tap("Скачать: Čeština · Чешский")
         tap("Через Tor")
-        until("a part") { session.tongues().all.singleOrNull()?.takeIf { it.got in 1..<it.size } }
-        shot("tongues-half")
-        broken.delete()
-        tap("Добавить язык")
-        type("Найти язык", "čeština")
-        tap("Чешский")
-        tap("Напрямую")
-        until("both languages") { session.tongues().all.takeIf { all -> all.size == 2 && all.all { it.ready && it.direct != it.own } } }
+        until("a part of both") { session.tongues().all.takeIf { all -> all.size == 2 && all.all { it.got in 1..<it.size && !it.direct } } }
+        back()
         see("Čeština")
+        shot("tongues-half")
+        // Under way it may still be asked for another way.
+        tap("Через Tor или напрямую")
+        tap("Напрямую")
+        until("the other way") { session.tongues().all.singleOrNull { it.direct } }
+        broken.delete()
+        until("both") { session.tongues().all.takeIf { all -> all.all { it.ready } } }
+        see("Русский, и отличает языки")
         shot("tongues")
 
         // One letter by hand, and back.
-        back()
+        repeat(3) { back() }
+        tap("Petr")
         hold("Ahoj")
         tap("Перевести")
         see("Привет, как дела?")
@@ -60,26 +75,42 @@ class TongueTest : Stage() {
         see("Ahoj, jak se máš?")
         assertEquals(Turned.ORIGINAL, session.messages(chat, 1).single().turned)
 
-        // From now on by themselves.
+        // From now on by themselves: it has been switched on above.
         tap("Petr")
-        tap("Переводить сообщения с языка")
-        tap("Čeština")
-        until("the language of the chat") { session.chatTongue(chat) }
+        see("Чешский")
         shot("tongues-chat")
         back()
         friend.sendText(me, null, "Uvidíme se večer")
         see("Увидимся вечером")
         shot("tongues-letters")
+        // A letter in one more language: the way to it is offered.
+        friend.sendText(me, null, "Morgen habe ich frei. Fahren wir in die Berge?")
+        hold("Morgen habe ich frei")
+        tap("Перевести")
+        see("Скачать язык: Немецкий?")
+        shot("tongues-missing")
+        tap("К языкам")
+        tap("Скачать: Deutsch · Немецкий")
+        tap("Напрямую")
+        until("one more") { session.tongues().all.takeIf { all -> all.size == 3 && all.all { it.ready } } }
+        back()
+        see("Завтра у меня выходной")
 
-        // Deleted together with what the chats knew of it.
+        // Another language to translate into, and the package of it in place of the former one.
         settings()
         tap("Перевод")
+        tap("Переводить на")
+        shot("tongues-pick")
+        type("Найти язык", "англ")
+        tap("English")
+        tap("Напрямую")
+        until("the other package") { session.tongues().run { all.takeIf { own == "en" && all.any { it.own && it.ready } } } }
         tap("Удалить: Čeština")
         tap("Удалить")
-        until("deleted") { session.tongues().all.takeIf { it.size == 1 } }
-        assertNull(session.chatTongue(chat))
-        tap("Удалить: Русский")
+        until("deleted") { session.tongues().all.takeIf { it.size == 2 } }
+        tap("Удалить: Общий пакет")
+        see("Без общего пакета")
         tap("Удалить")
-        see("Выберите")
+        until("deleted too") { session.tongues().all.takeIf { it.size == 1 } }
     }
 }

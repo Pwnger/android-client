@@ -243,7 +243,7 @@ class AppTest : Stage() {
         tap("Код безопасности")
         until("code") { friend.safetyCode(me) }.let { see(it) }
         shot("code-sheet")
-        screen.onNode(isToggleable()).performScrollTo().performClick()
+        screen.onNode(isToggleable() and hasText("Код совпал")).performScrollTo().performClick()
         // The shield next to the name has become a lock, and the lock opens the same window.
         see("Контакт проверен")
         fun dismiss() {

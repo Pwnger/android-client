@@ -507,6 +507,14 @@ class SendTest : Stage() {
         see("Повернуть")
         tap("Отправить")
         friend.hears(me) { (it.content as? Content.Photo)?.ready == true }
+        // The second one cannot be opened: the first does not go alone either, or a new try would send it twice.
+        share(Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, arrayListOf(content("закат.png", photo, type = "image/png"), content("нет.png", null, type = "image/png"))))
+        see("Кому отправить")
+        tap("Борис")
+        tap("Отправить")
+        see("Файл не прочитался или не записался")
+        assertEquals(Page.Share, core.pages.last())
+        assertEquals(1, letters().count { it.content is Content.Photo })
         share(Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, arrayListOf(content("закат.png", photo, type = "image/png"), content("ещё.png", photo, type = "application/octet-stream"))))
         see("Кому отправить")
         tap("Борис")

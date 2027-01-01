@@ -3,6 +3,7 @@ package com.pwnall.pwnger
 import android.app.Application
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.Uri
@@ -103,6 +104,12 @@ class App : Application() {
                 }
             }
         }) {}.setReplaceAll(true))
+    }
+
+    /** Another language may have been chosen. */
+    override fun onConfigurationChanged(now: Configuration) {
+        super.onConfigurationChanged(now)
+        core.spoken()
     }
 }
 
@@ -500,6 +507,12 @@ class Core(private val app: Application) {
         }.await()
     }
 
+    /** The language of the app, if one was chosen for it, and those of the phone: letters are translated into the first of them. */
+    fun spoken() {
+        speak(app.getString(R.string.language_tag))
+        session.value?.speaks(app.resources.configuration.locales.toLanguageTags().split(','))
+    }
+
     private fun start(new: Session) {
         // The chats to read again, or [EVERY]. A file on its way is news of one chat many times a minute.
         val stale = Channel<Long>(Channel.UNLIMITED)
@@ -507,6 +520,7 @@ class Core(private val app: Application) {
         seen = emptyMap()
         val since = changes.value
         session.value = new
+        spoken()
         settings.profile = profile
         previous = null
         new.listen(object : Listener {
@@ -894,7 +908,7 @@ class Core(private val app: Application) {
     }
 
     /** With the stories: a letter about one shows it for as long as it is there. */
-    fun letters(chat: Long, limit: Int): Flow<List<Letter>> = watch(chat, true) { it.messages(chat, limit) }
+    fun letters(chat: Long, limit: Int): Flow<List<Letter>> = watch(chat, TALES) { it.messages(chat, limit) }
 
     /** The stories of the contacts, the oldest first. Those of a hidden chat are among them only while it is in the list. */
     fun stories(): Flow<List<Story>> = watch(TALES) { it.stories() }
@@ -903,8 +917,8 @@ class Core(private val app: Application) {
     fun own(): Flow<List<Own>> = watch(TALES) { it.ownStories() }
 
     /** Reads again whenever something changes in the chat, or in any of them if none is named, and in the stories if [tales]. */
-    fun <T : Any> watch(chat: Long?, tales: Boolean = false, work: (Session) -> T?): Flow<T> =
-        changes.map { if (chat == null) it else listOf(it[chat], it[EVERY], if (tales) it[TALES] else null) }
+    fun <T : Any> watch(chat: Long?, also: Long? = null, work: (Session) -> T?): Flow<T> =
+        changes.map { if (chat == null) it else listOf(it[chat], it[EVERY], it[also ?: chat]) }
             .distinctUntilChanged()
             .conflate()
             .mapNotNull {

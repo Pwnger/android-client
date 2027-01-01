@@ -139,14 +139,16 @@ abstract class Stage {
         node.config.getOrElse(SemanticsProperties.Text) { emptyList() }.map { it.text } + node.children.flatMap(::words)
 
     fun see(text: String): SemanticsNodeInteraction {
-        val it = hasText(text, substring = true) or hasContentDescription(text, substring = true)
+        val it = says(text)
         until(text) { screen.onAllNodes(it).fetchSemanticsNodes().takeIf { all -> all.isNotEmpty() } }
         return screen.onAllNodes(it)[0]
     }
 
     fun gone(text: String) = until("$text disappears") {
-        screen.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isEmpty().takeIf { it }
+        screen.onAllNodes(says(text)).fetchSemanticsNodes().isEmpty().takeIf { it }
     }
+
+    private fun says(text: String) = hasText(text, substring = true) or hasContentDescription(text, substring = true)
 
     /** Not everything visible lies inside a scroll. */
     private fun near(node: SemanticsNodeInteraction) {

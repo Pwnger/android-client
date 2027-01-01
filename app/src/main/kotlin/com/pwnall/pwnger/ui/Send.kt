@@ -29,6 +29,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -48,14 +49,21 @@ import com.pwnall.pwnger.clip
 import com.pwnall.pwnger.foreign
 import com.pwnall.pwnger.glance
 import com.pwnall.pwnger.openPhoto
+import com.pwnall.pwnger.read
 import com.pwnall.pwnger.theirs
 import java.io.IOException
+import java.io.InputStream
 import kotlin.math.ceil
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import uniffi.msgr.Words
 import uniffi.msgr.largest
@@ -192,25 +200,32 @@ fun SharePage() {
         // Chosen anew, a file may be another one by now.
         if (!sure) known.clear()
         val about: suspend (Uri) -> Offered = { known[it] ?: core.about(it).also { said -> known[it] = said } }
+        // Whoever turns away from it does not go on asking other programs.
+        suspend fun <T : Any> asking(work: suspend () -> T): T? = merge(flow<T?> { emit(work()) }, snapshotFlow { core.shared }.filter { it !== shared }.map { null }).first()
         // All at once: one silent program is waited for no longer than several.
-        val files = coroutineScope {
-            shared.files.map {
-                async {
-                    it to try {
-                        core.typeOf(context, it, shared.type, about)
-                    } catch (_: IOException) {
-                        null
+        val files = asking {
+            coroutineScope {
+                shared.files.map {
+                    async {
+                        it to try {
+                            // One that does not open is known before any of the others has gone: a second try would repeat those.
+                            core.typeOf(context, it, shared.type, about)?.takeIf { _ ->
+                                shared.files.size == 1 || core.soon(wait = 15.seconds) { context.contentResolver.read(it).use(InputStream::read) } != null
+                            }
+                        } catch (_: IOException) {
+                            null
+                        }
                     }
-                }
-            }.awaitAll()
-        }
+                }.awaitAll()
+            }
+        } ?: return false
         // Locked meanwhile: another database would have somebody else under this number.
         if (core.session.value !== session || core.shared !== shared) return false
         if (files.any { it.second == null }) return false.also { core.say(failed) }
         fun plain(type: String?) = !type.orEmpty().startsWith("image/") && !type.orEmpty().startsWith("video/")
         if (!sure) {
             val advised = core.ask { it.advised(talk.id) } ?: return false
-            val most = files.filter { plain(it.second) }.maxOfOrNull { about(it.first).size ?: 0 } ?: 0
+            val most = asking { files.filter { plain(it.second) }.maxOfOrNull { about(it.first).size ?: 0 } ?: 0 } ?: return false
             if (core.session.value !== session || core.shared !== shared) return false
             if (most > largest()) return false.also { core.say(big) }
             if (most > advised) return false.also { heavy = Triple(talk.id, most, advised) }

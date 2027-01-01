@@ -17,6 +17,7 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pwnall.pwnger.R
@@ -101,8 +102,9 @@ private fun family(file: Int, vararg weights: Int) = FontFamily(
 private val Loud = family(R.font.unbounded, 500, 700)
 private val Plain = family(R.font.onest, 400, 500, 600)
 
+/** Every text runs the way its own letters do: people write in other languages than the program speaks. */
 private fun style(family: FontFamily, weight: Int, size: Int, line: Int) =
-    TextStyle(fontFamily = family, fontWeight = FontWeight(weight), fontSize = size.sp, lineHeight = line.sp)
+    TextStyle(fontFamily = family, fontWeight = FontWeight(weight), fontSize = size.sp, lineHeight = line.sp, textDirection = TextDirection.Content)
 
 private val Letters = Typography(
     displayLarge = style(Loud, 700, 44, 52),

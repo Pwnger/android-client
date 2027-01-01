@@ -195,7 +195,7 @@ fun Resources.summary(m: Letter): String {
     return if (who == null) what else "$who: $what"
 }
 
-fun length(ms: Long) = "%d:%02d".format(ms / 60_000, ms / 1000 % 60)
+fun length(ms: Long): String = "%d:%02d".format(Locale.ROOT, ms / 60_000, ms / 1000 % 60)
 
 @Composable
 fun clock(ms: Long): String {

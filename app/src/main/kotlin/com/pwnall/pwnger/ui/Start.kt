@@ -49,6 +49,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
@@ -58,6 +59,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -242,8 +244,9 @@ fun StartPage(profile: Int) {
     Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
         // The last quarter is the password and then the words.
         if (first) Steps(if (core.me.step < PASSWORD_STEP) core.me.step + 1f else 3.5f, back)
+        val ahead = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
         AnimatedContent(if (first) core.me.step else PASSWORD_STEP, Modifier.weight(1f), transitionSpec = {
-            val side = if (targetState > initialState) 1 else -1
+            val side = if (targetState > initialState) ahead else -ahead
             (slideInHorizontally(spring(0.8f, 260f)) { side * it / 2 } + fadeIn()) togetherWith (slideOutHorizontally(spring(1f, 260f)) { -side * it / 3 } + fadeOut())
         }, label = "step") { step ->
             if (step < PASSWORD_STEP) Welcome(core.me, step) {

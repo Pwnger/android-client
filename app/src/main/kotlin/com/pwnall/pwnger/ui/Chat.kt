@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -253,6 +254,9 @@ private class Desk(at: Long?, val chat: Long, private val studio: Studio, val wh
         reply = reply ?: along.reply
     }
 
+    /** A language that has to be downloaded before the chosen letter can be translated. */
+    var lacks by mutableStateOf<String?>(null)
+
     /** Letters whose hidden words have been uncovered. Until another page is opened. */
     val bare = mutableStateSetOf<Long>()
 
@@ -301,6 +305,7 @@ fun ChatPage(id: Long, at: Long?) {
     // A set is opened from the panel and leads back to it.
     val open = rememberSaveable { mutableStateOf<Panel?>(null) }
     val desk = remember { Desk(at.takeIf { !aimed }, id, studio, whole, open) }
+    desk.lacks?.let { Missing(it) { desk.lacks = null } }
     LaunchedEffect(desk.aim) { if (desk.aim == null) aimed = true }
     val cinema = rememberCinema() ?: return
     val (take, review) = taken(id)
@@ -794,7 +799,7 @@ private fun Modifier.swiped(reply: (() -> Unit)?): Modifier {
         val side = 24.dp.toPx() * part
         val x = if (pulled.value > 0) 4.dp.toPx() else size.width - side - 4.dp.toPx()
         translate(x, (size.height - side) / 2) { with(arrow) { draw(Size(side, side), part, ColorFilter.tint(color)) } }
-    }.offset { IntOffset(pulled.value.toInt(), 0) }
+    }.absoluteOffset { IntOffset(pulled.value.toInt(), 0) }
 }
 
 /** The message being answered: whose and what about. */
@@ -803,7 +808,7 @@ private fun Quoted(who: String, what: String, modifier: Modifier = Modifier) {
     val color = MaterialTheme.colorScheme.primary
     Column(
         Modifier.padding(4.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.5f)).then(modifier)
-            .drawBehind { drawRect(color, size = Size(3.dp.toPx(), size.height)) }.widthIn(min = 96.dp).padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+            .drawBehind { 3.dp.toPx().let { drawRect(color, Offset(if (layoutDirection == LayoutDirection.Rtl) size.width - it else 0f, 0f), Size(it, size.height)) } }.widthIn(min = 96.dp).padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
     ) {
         if (who.isNotEmpty()) Text(who, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
         Text(what, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
@@ -882,10 +887,8 @@ private fun Palette(m: Letter, chat: Long, reacts: Boolean, reply: (() -> Unit)?
                     val back = m.turned == Turned.TRANSLATED
                     Tap(if (back) R.drawable.ic_undo else R.drawable.ic_translate, stringResource(if (back) R.string.show_original else R.string.translate)) {
                         core.scope.launch {
-                            if (back) core.ask { it.showOriginal(chat, m.seq, true) }
-                            // Nothing has been downloaded yet: it is asked for on that page and nowhere else.
-                            else if (core.ask { it.readable() }?.isEmpty() == true) core.go(Page.Tongues)
-                            else core.ask { it.translate(chat, m.seq) }
+                            // What is missing is asked for on the page of this chat, if it is still there.
+                            if (back) core.ask { it.showOriginal(chat, m.seq, true) } else core.ask { it.translate(chat, m.seq) }?.let { desk.lacks = it }
                         }
                         close()
                     }
@@ -992,16 +995,18 @@ private fun Worded(m: Letter, body: Content.Text, desk: Desk, hold: () -> Unit) 
         val wide = words.measure(loose)
         val foot = time.measure(loose)
         val end = laid[0]?.run {
-            // A right-to-left message ends at the left edge, there is no place for the time.
-            if (getParagraphDirection(getLineStart(lineCount - 1)) == ResolvedTextDirection.Rtl) null
-            else 10.dp.roundToPx() + getLineRight(lineCount - 1).toInt()
+            val last = lineCount - 1
+            val left = getParagraphDirection(getLineStart(last)) == ResolvedTextDirection.Rtl
+            // Written against the direction of the program, a message ends where the others begin: there is no place for the time.
+            if (left != (layoutDirection == LayoutDirection.Rtl)) null
+            else 10.dp.roundToPx() + (if (left) size.width - getLineLeft(last) else getLineRight(last)).toInt()
         } ?: room.maxWidth
         val beside = end + foot.width <= room.maxWidth
         val width = if (beside) maxOf(wide.width, end + foot.width) else maxOf(wide.width, foot.width)
         val height = if (beside) wide.height else wide.height + foot.height - 4.dp.roundToPx()
         layout(width, height) {
-            wide.place(0, 0)
-            foot.place(width - foot.width, height - foot.height)
+            wide.placeRelative(0, 0)
+            foot.placeRelative(width - foot.width, height - foot.height)
         }
     }
 }

@@ -8,11 +8,11 @@ import uniffi.msgr.Content
 import uniffi.msgr.Source
 import uniffi.msgr.StickerPlace
 
-/** Pictures for the page of the app in F-Droid, one set per language: tools/screens.sh lays them into fastlane. */
+/** Pictures for the page of the app in F-Droid, where tools/screens.sh lays them; the same way through the app in its other languages. */
 class ShopTest : Stage() {
     private class Words(val names: List<String>, val lines: List<String>, val group: String, val said: String, val channel: String, val news: String)
 
-    private fun pictures(locale: String, w: Words) {
+    private fun pictures(folder: String, w: Words) {
         enter()
         val (friend, me) = meet(w.names[0])
         val chat = core.talks.value!!.single().id
@@ -32,14 +32,14 @@ class ShopTest : Stage() {
         val seq = friend.hears(me, w.lines[2]).seq
         friend.react(me, seq, "🔥")
         see("🔥")
-        shot("shop/$locale/2")
+        shot("$folder/2")
 
         val picture = File(app.cacheDir, "sunset.png").apply { writeBytes(png(sunset(1000, 1300))) }
         tap(label(R.string.attach))
         tap(label(R.string.photo))
         answer(served(picture))
         see(label(R.string.turn))
-        shot("shop/$locale/3")
+        shot("$folder/3")
         back()
         see(label(R.string.message))
 
@@ -60,22 +60,22 @@ class ShopTest : Stage() {
         until("the news") { session.messages(follow, 9).find { (it.content as? Content.Text)?.text == w.news } }
         core.visit()
         see(w.news)
-        shot("shop/$locale/1")
+        shot("$folder/1")
 
         tap(label(R.string.add))
         tap(label(R.string.invite))
         type(label(R.string.contact_name), w.names[3])
         tap(label(R.string.create_link))
         see(label(R.string.share))
-        shot("shop/$locale/4")
+        shot("$folder/4")
         core.visit()
         tap(label(R.string.link_and_settings))
         tap(label(R.string.nearby))
-        shot("shop/$locale/5")
+        shot("$folder/5")
     }
 
     @Test
-    fun russian() = pictures("ru", Words(
+    fun russian() = pictures("shop/ru", Words(
         listOf("Борис", "Вера", "Анна", "Глеб"),
         listOf("Доехали?", "Почти! Смотри, какой закат", "Красота! Завтра с вами", "Билеты у меня, встречаемся в шесть"),
         "Поход", "Палатку беру я", "Погода в горах", "Ночью до минус двух, днём ясно",
@@ -83,9 +83,41 @@ class ShopTest : Stage() {
 
     @Test
     @Config(qualifiers = "en-rUS-w411dp-h891dp-xxhdpi")
-    fun english() = pictures("en-US", Words(
+    fun english() = pictures("shop/en-US", Words(
         listOf("Boris", "Vera", "Anna", "Gleb"),
         listOf("Are you there yet?", "Almost! Look at this sunset", "Beautiful! I am in tomorrow", "I have the tickets, see you at six"),
         "Hiking", "The tent is on me", "Mountain weather", "Down to -2 at night, clear by day",
+    ))
+
+    @Test
+    @Config(qualifiers = "es-w411dp-h891dp-xxhdpi")
+    fun spanish() = pictures("languages/es", Words(
+        listOf("Bruno", "Vera", "Ana", "Diego"),
+        listOf("¿Ya llegaron?", "¡Casi! Mira qué atardecer", "¡Precioso! Mañana voy con ustedes", "Tengo los boletos, nos vemos a las seis"),
+        "Excursión", "La tienda la llevo yo", "El tiempo en la montaña", "Hasta -2 de noche, despejado de día",
+    ))
+
+    @Test
+    @Config(qualifiers = "hi-w411dp-h891dp-xxhdpi")
+    fun hindi() = pictures("languages/hi", Words(
+        listOf("विक्रम", "मीरा", "अनन्या", "रोहन"),
+        listOf("पहुँच गए क्या?", "बस पहुँचने वाले हैं! यह सूर्यास्त देखो", "बहुत सुंदर! कल मैं भी आ रही हूँ", "टिकट मेरे पास हैं, छह बजे मिलते हैं"),
+        "ट्रेकिंग", "टेंट मैं लाऊँगा", "पहाड़ों का मौसम", "रात में -2 तक, दिन में आसमान साफ़",
+    ))
+
+    @Test
+    @Config(qualifiers = "ar-w411dp-h891dp-xxhdpi")
+    fun arabic() = pictures("languages/ar", Words(
+        listOf("سامي", "نور", "ليلى", "كريم"),
+        listOf("هل وصلتم؟", "تقريبًا! انظري إلى هذا الغروب", "ما أجمله! سأنضم إليكم غدًا", "التذاكر معي، نلتقي في السادسة"),
+        "رحلة جبلية", "الخيمة عليّ", "طقس الجبال", "حتى -2 ليلًا، وصحو نهارًا",
+    ))
+
+    @Test
+    @Config(qualifiers = "zh-rCN-w411dp-h891dp-xxhdpi")
+    fun chinese() = pictures("languages/zh-rCN", Words(
+        listOf("李伟", "王芳", "安娜", "张强"),
+        listOf("你们到了吗？", "快到了！看这日落", "太美了！明天我也去", "票在我这里，六点见"),
+        "徒步", "帐篷我来带", "山区天气", "夜间最低 -2 度，白天晴",
     ))
 }
