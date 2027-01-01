@@ -672,7 +672,7 @@
     <string name="tongue_add">Добавить язык</string>
     <string name="tongue_find">Найти язык</string>
     <string name="tongue_waits">Продолжится, как только будет связь с Tor.</string>
-    <string name="tongue_take">С сайта Mozilla, создателей Firefox, будет скачано %s.\n\nЧерез Tor сайт видит, что кто-то берёт этот язык, но не видит кто.\n\nНапрямую обычно быстрее и работает без Tor, но сайт видит ваш адрес в интернете, а провайдер — что вы обращаетесь к этому сайту.</string>
+    <string name="tongue_take">С нашей страницы на Hugging Face будет скачано %s: модели перевода Mozilla, создателей Firefox.\n\nЧерез Tor сайт видит, что кто-то берёт этот язык, но не видит кто.\n\nНапрямую обычно быстрее и работает без Tor, но сайт видит ваш адрес в интернете, а провайдер — что вы обращаетесь к этому сайту.</string>
     <string name="tongue_tor">Через Tor</string>
     <string name="tongue_direct">Напрямую</string>
     <string name="tongue_take_nothing">Скачивать для него ничего не нужно.</string>
