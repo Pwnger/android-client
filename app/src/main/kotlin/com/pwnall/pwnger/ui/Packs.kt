@@ -185,7 +185,8 @@ fun PackPage(page: Page.Pack) {
     val core = core
     val files = LocalContext.current.contentResolver
     val words = LocalResources.current
-    val scope = rememberCoroutineScope()
+    // What is begun here goes on when the page is left.
+    val scope = core.scope
     var wrong by remember { mutableStateOf<String?>(null) }
     page.chat?.let { WhileHere(page, it, page.seq) }
     val pack by produceState<StickerPack?>(null, page) {
@@ -266,7 +267,7 @@ fun PackPage(page: Page.Pack) {
         scope.launch {
             core.ask { it.removeSet(id) }
             core.sets++
-            if (page.kept != null) core.back()
+            if (page.kept != null && core.pages.last() == page) core.back()
         }
     }
 }

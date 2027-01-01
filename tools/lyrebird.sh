@@ -21,9 +21,10 @@ $pair
 EOF
     # cgo is needed to resolve host names: Android has no resolv.conf of its own. checklinkname=0 is asked for by the
     # anet library: since Android 11 the usual list of network addresses is closed to apps, and it works around this inside net.
+    # No buildid: it was the only thing in which the same program from two computers differed.
     CC=$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/${system}29-clang \
         CGO_ENABLED=1 GOOS=android GOARCH=$arch go build -trimpath -buildvcs=false \
-        -ldflags="-s -w -checklinkname=0 -X main.lyrebirdVersion=$VERSION -extldflags=-Wl,-z,max-page-size=16384" \
+        -ldflags="-s -w -buildid= -checklinkname=0 -X main.lyrebirdVersion=$VERSION -extldflags=-Wl,-z,max-page-size=16384" \
         -o "$out.new/$abi/liblyrebird.so" ./cmd/lyrebird
 done
 # All at once: a build cut short must not leave different ones for different phones.

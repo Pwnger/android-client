@@ -206,7 +206,8 @@ fun Stuck(m: Letter, chat: Long, hold: () -> Unit) {
             }
             val words = LocalResources.current
             if (asking) Keeping({ asking = false }) {
-                scope.launch {
+                // It goes on when the chat is left: the panel must learn of it.
+                core.scope.launch {
                     core.ask { it.addSticker(chat, m.seq) } ?: return@launch
                     core.sets++
                     core.say(words.getString(R.string.sticker_added))

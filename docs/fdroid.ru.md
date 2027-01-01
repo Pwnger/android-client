@@ -11,7 +11,7 @@
 | Встроенные мосты | список лежит в исходниках ядра; рецепт собирает с ним (`keepBridges`) и никого не спрашивает |
 | Снимки экрана | `tools/screens.sh` снимает их заново на обоих языках |
 
-Единственный готовый файл в исходниках — обёртка Gradle, `gradle/wrapper/gradle-wrapper.jar`. Аналитики, рекламы и служб Google нет. Зависимости берутся из Google Maven, Maven Central, каталога плагинов Gradle и crates.io, исходники `lyrebird` — из GitLab проекта Tor и прокси модулей Go.
+Единственная готовая программа в исходниках — обёртка Gradle, `gradle/wrapper/gradle-wrapper.jar`. В `core/crates/stickers/src/frames.bin` лежат рисунки, упакованные `core/tools/stickers.mjs` из исходников рядом. Аналитики, рекламы и служб Google нет. Зависимости берутся из Google Maven, Maven Central, каталога плагинов Gradle и crates.io, исходники `lyrebird` — из GitLab проекта Tor и прокси модулей Go.
 
 ## Проверить рецепт
 
@@ -24,7 +24,7 @@ fdroid lint com.pwnall.pwnger
 fdroid build --verbose --no-tarball com.pwnall.pwnger
 ```
 
-Пакет по рецепту файл в файл совпадает с тем, что собран вручную, с NDK и Go из рецепта:
+Пакет по рецепту файл в файл совпадает с тем, что собран вручную, с NDK из рецепта и Go из `tools/lyrebird.sh`:
 
 ```sh
 cd ../android-client
