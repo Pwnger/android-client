@@ -33,6 +33,10 @@
     <string name="channel_about">只有你能发布内容，且只能在这台设备上发布。任何有链接的人都能阅读。频道内容由手机直接分发，应用关闭期间，新读者收不到任何内容。</string>
     <string name="channel_broken">已停止读取</string>
     <string name="channel_link_about">任何拿到此链接的人都能阅读频道内容，也能将链接转发给其他人。此链接无法撤销。</string>
+    <string name="views">浏览量：%1$d</string>
+    <string name="channel_react">允许读者发表情回应</string>
+    <string name="channel_react_about">谁都看不到是谁发的表情回应，你也看不到</string>
+    <string name="channel_counts_about">收到的浏览记录和表情回应都不带姓名。任何有链接的人都能增加浏览量和表情回应数，所以不能把这些数字当作投票结果。</string>
     <string name="channel_mine">你的频道</string>
     <string name="channel_reading">你正在阅读此频道</string>
     <string name="channel_seeking">正在查找频道所有者</string>

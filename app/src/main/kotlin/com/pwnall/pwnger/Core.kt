@@ -596,13 +596,14 @@ class Core(private val app: Application) {
             val open = snapshotFlow { (pages.last() as? Page.Chat)?.id.takeIf { !hidden } }
             combine(open, visible) { chat, here -> chat.takeIf { here } }.distinctUntilChanged().collect { chat -> ask { it.look(chat) } }
         }
-        if (asleep) return lock()
         try {
             LinkService.start(app)
         } catch (_: IllegalStateException) {
             // Minimized while the database was opening. Without the service Android would cut the connection anyway.
             return lock()
         }
+        // Not before the service: if that was the password of duress, the phone must not stop us until the old database is overwritten.
+        if (asleep) return lock()
         // Under the cover nothing is visible either, but the person is here.
         if (!present) leave()
     }
@@ -728,8 +729,10 @@ class Core(private val app: Application) {
     suspend fun uncover(password: String): String? = scope.async {
         // Not in the scope of the curtain: if it was the password of duress, somebody has to notice.
         val s = session.value ?: return@async null
+        val own = finger
         val wrong = checking { withContext(Dispatchers.IO) { runCatching { s.checkPassword(password) } } }.exceptionOrNull()
-        if (session.value !== s) return@async null
+        // Locked meanwhile: the entrance must not offer a fingerprint that gives the password of what is gone.
+        if (session.value !== s) return@async null.also { if (wrong is Trouble.Erased) own.forget() }
         if (wrong !is Trouble.Erased) return@async wrong?.message.also { if (wrong == null) uncover() }
         again(password)
     }.await()

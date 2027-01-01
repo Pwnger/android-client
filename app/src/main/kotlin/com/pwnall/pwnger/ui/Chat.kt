@@ -146,6 +146,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.text.style.TextAlign
@@ -191,6 +192,7 @@ import uniffi.msgr.StickerFit
 import uniffi.msgr.StickerPlace
 import uniffi.msgr.Tale
 import uniffi.msgr.Turned
+import uniffi.msgr.brief
 import uniffi.msgr.usualReactions
 
 /** How many messages to show at once and how many to add when scrolling up. */
@@ -521,7 +523,7 @@ private fun Letters(talk: Talk, player: Player, cinema: Cinema, desk: Desk, cove
         }
         if (visible && !aiming) snapshotFlow { list.layoutInfo.run { visibleItemsInfo.mapNotNull { row -> (row.key as? Long)?.takeIf { seen(row) } } } }.collectLatest { now ->
             if (!news(rows, now, read, low)) {
-                // What is being translated depends on it.
+                // What is being translated depends on it, and how many have seen a post of a channel.
                 core.ask { it.onScreen(talk.id, now) }
                 return@collectLatest
             }
@@ -704,17 +706,17 @@ private fun Bubble(row: Item, talk: Talk, player: Player, cinema: Cinema, desk: 
     val shape = if (m.outgoing) RoundedCornerShape(big, if (row.first) big else small, if (row.last) big else small, big)
     else RoundedCornerShape(if (row.first) big else small, big, big, if (row.last) big else small)
     val author = author(m.outgoing, m.from, talk)
-    // In a channel there is no one to reply to.
     var picking by remember { mutableStateOf(false) }
     val pick = { picking = true }
-    val reacts = talk !is Talk.Feed && talk.ready
-    val reply = { desk.reply = m.copy(from = null) }.takeIf { reacts }
+    val reacts = if (talk is Talk.Feed) m.open else talk.ready
+    // In a channel there is no one to reply to.
+    val reply = { desk.reply = m.copy(from = null) }.takeIf { talk !is Talk.Feed && talk.ready }
     val label = stringResource(if (reacts) R.string.react else R.string.actions)
     var deleting by remember { mutableStateOf(false) }
     val held = Modifier.pointerInput(Unit) { detectTapGestures(onLongPress = { pick() }) }.semantics { onLongClick(label) { pick(); true } }
     val right = m.outgoing != (LocalLayoutDirection.current == LayoutDirection.Rtl)
     Column(Modifier.fillMaxWidth().swiped(reply).padding(top = if (row.first) GAP else NEAR), horizontalAlignment = if (m.outgoing) Alignment.End else Alignment.Start) {
-        if (picking) Palette(m, talk.id, reacts, reply, save, desk, { deleting = true }) { picking = false }
+        if (picking) Palette(m, talk.id, reacts, talk.ready, reply, save, desk, { deleting = true }) { picking = false }
         if (deleting) Erase(m, talk.id) { deleting = false }
         Surface(
             Modifier.widthIn(max = 320.dp).semantics(mergeDescendants = true) { contentDescription = author }.then(held).graphicsLayer {
@@ -845,18 +847,22 @@ private fun Reactions(m: Letter, chat: Long, ours: Boolean, modifier: Modifier) 
             ) {
                 Row(Modifier.padding(horizontal = 9.dp, vertical = 5.dp).clearAndSetSemantics { contentDescription = spoken }, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
                     Text(r.emoji, style = MaterialTheme.typography.bodyMedium)
-                    if (r.count > 1) AnimatedContent(r.count, transitionSpec = {
-                        (slideInVertically { it } + fadeIn()) togetherWith (slideOutVertically { -it } + fadeOut())
-                    }, label = "count") { Text("$it", style = MaterialTheme.typography.labelMedium) }
+                    if (r.count > 1) Rolling(r.count, MaterialTheme.typography.labelMedium)
                 }
             }
         }
     }
 }
 
+/** A number that rolls over to the next one. */
+@Composable
+private fun Rolling(count: Int, style: TextStyle, color: Color = Color.Unspecified) = AnimatedContent(brief(count), transitionSpec = {
+    (slideInVertically { it } + fadeIn()) togetherWith (slideOutVertically { -it } + fadeOut())
+}, label = "count") { Text(it, color = color, style = style) }
+
 /** Choosing a reaction above a message: the emoji pop out one after another. */
 @Composable
-private fun Palette(m: Letter, chat: Long, reacts: Boolean, reply: (() -> Unit)?, save: (Content) -> Unit, desk: Desk, erase: () -> Unit, close: () -> Unit) {
+private fun Palette(m: Letter, chat: Long, reacts: Boolean, pins: Boolean, reply: (() -> Unit)?, save: (Content) -> Unit, desk: Desk, erase: () -> Unit, close: () -> Unit) {
     val core = core
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboard.current
@@ -867,11 +873,13 @@ private fun Palette(m: Letter, chat: Long, reacts: Boolean, reply: (() -> Unit)?
     if (core.hidden) return
     Popup(if (m.outgoing) Alignment.TopEnd else Alignment.TopStart, IntOffset(0, lift), close, PopupProperties(focusable = true)) {
         Surface(Modifier.padding(4.dp), RoundedCornerShape(28.dp), MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 6.dp) {
-            if (all) Board(Modifier.widthIn(max = 344.dp).height(360.dp).padding(top = 4.dp), m.reactions.filter { it.mine }.map { it.emoji }.toSet()) { emoji ->
+            // Under a post of a channel stand only the usual ones: with a free choice one could write to its readers.
+            val few = m.views != null
+            if (all && !few) Board(Modifier.widthIn(max = 344.dp).height(360.dp).padding(top = 4.dp), m.reactions.filter { it.mine }.map { it.emoji }.toSet()) { emoji ->
                 toggle(core, chat, m, emoji)
                 close()
             } else FlowRow(Modifier.widthIn(max = 344.dp).padding(4.dp).animateContentSize(spring(0.8f, 500f)), itemVerticalAlignment = Alignment.CenterVertically) {
-                val short = m.reactions.find { it.mine }?.emoji.let { listOfNotNull(it) + usual }.distinct().take(5)
+                val short = m.reactions.find { it.mine }?.emoji.let { listOfNotNull(it) + usual }.distinct().take(if (all) usual.size else 5)
                 if (reacts) short.forEachIndexed { i, emoji ->
                     key(emoji) {
                         Choice(emoji, i, m.reactions.any { it.mine && it.emoji == emoji }) {
@@ -880,11 +888,11 @@ private fun Palette(m: Letter, chat: Long, reacts: Boolean, reply: (() -> Unit)?
                         }
                     }
                 }
-                if (reacts) Tap(R.drawable.ic_add_reaction, stringResource(R.string.more_reactions)) { all = true }
+                if (reacts && !all) Tap(R.drawable.ic_add_reaction, stringResource(R.string.more_reactions)) { all = true }
                 if (reply != null) Tap(R.drawable.ic_reply, stringResource(R.string.reply)) { reply(); close() }
                 if (m.content.savable && !m.once) Tap(R.drawable.ic_download, stringResource(R.string.to_phone)) { save(m.content); close() }
                 val pinned = desk.pins.any { it.seq == m.seq }
-                if (reacts) Tap(if (pinned) R.drawable.ic_keep_off else R.drawable.ic_push_pin, stringResource(if (pinned) R.string.unpin_letter else R.string.pin_letter)) {
+                if (pins) Tap(if (pinned) R.drawable.ic_keep_off else R.drawable.ic_push_pin, stringResource(if (pinned) R.string.unpin_letter else R.string.pin_letter)) {
                     core.tell { it.pinLetter(chat, m.seq, !pinned) }
                     close()
                 }
@@ -1033,6 +1041,13 @@ fun Foot(m: Letter, modifier: Modifier) = Row(
     val color = MaterialTheme.colorScheme.onSurfaceVariant
     if (m.lasts > 0) Ring(m, color)
     if (m.turned == Turned.TRANSLATED) Glyph(R.drawable.ic_translate, Modifier.size(13.dp), stringResource(R.string.translated), color)
+    m.views?.let { count ->
+        val spoken = stringResource(R.string.views, count)
+        Row(Modifier.clearAndSetSemantics { contentDescription = spoken }, Arrangement.spacedBy(3.dp), Alignment.CenterVertically) {
+            Glyph(R.drawable.ic_visibility, Modifier.size(13.dp), null, color)
+            Rolling(count, MaterialTheme.typography.labelSmall, color)
+        }
+    }
     if (m.missed > 0) Text(stringResource(R.string.missed, m.missed), color = color, style = MaterialTheme.typography.labelSmall)
     val time = DateUtils.formatDateTime(LocalContext.current, m.timeMs, DateUtils.FORMAT_SHOW_TIME)
     Text(time, color = color, style = MaterialTheme.typography.labelSmall)

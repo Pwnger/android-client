@@ -418,6 +418,29 @@ class AppTest : Stage() {
         tap("Отправить")
         val feed = boris.follow(link)
         boris.hears(feed, "Завтра субботник")
+        // How many have seen it is counted, and nobody is named. Reactions wait for the owner's word.
+        see("Просмотры: 0")
+        val post = boris.messages(feed, 1).single().seq
+        boris.markRead(feed, post, post, listOf(post))
+        see("Просмотры: 1")
+        tap("Подробности")
+        tap("Разрешить читателям реакции")
+        until("the readers may") { core.session.value!!.channels().single().reactions.takeIf { it } }
+        shot("channel-owner")
+        back()
+        hold("Завтра субботник")
+        tap("Другие реакции")
+        see("🌹")
+        shot("channel-reactions")
+        tap("👍")
+        until("the reader may react") { boris.messages(feed, 1).single().open.takeIf { it } }
+        boris.react(feed, post, "👍")
+        see("Реакция: 👍 2")
+        hold("Завтра субботник")
+        tap("Закрепить сообщение")
+        see("Закреплённое сообщение")
+        until("the reader has the pin") { boris.pinned(feed).takeIf { it.size == 1 } }
+        shot("channel-counts")
         back()
         val far = boris.createChannel("Погода")
         boris.sendText(far, null, "Ночью мороз")
@@ -426,7 +449,9 @@ class AppTest : Stage() {
         see("Ночью мороз")
         see("Писать здесь может только владелец канала")
         shot("channel-read")
-        // In a channel a message can be copied, but not marked with a reaction.
+        // The owner hears that somebody has seen it, and not who.
+        until("counted") { boris.messages(far, 1).single().takeIf { it.views == 1 } }
+        // A message can be copied, but not marked with a reaction before the owner lets.
         hold("Ночью мороз")
         see("Скопировать")
         assertTrue(screen.onAllNodes(hasText("👍")).fetchSemanticsNodes().isEmpty())

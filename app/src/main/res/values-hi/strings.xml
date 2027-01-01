@@ -33,6 +33,10 @@
     <string name="channel_about">सिर्फ़ आप ही लिख सकेंगे और वह भी सिर्फ़ इस डिवाइस से। जिस किसी के पास लिंक है, वह पढ़ सकेगा। पोस्ट आपका फ़ोन खुद भेजता है। जब तक ऐप बंद है, नए पाठकों को कोई पोस्ट नहीं मिलेगी।</string>
     <string name="channel_broken">चैनल पढ़ना रुक गया है</string>
     <string name="channel_link_about">जिसे भी यह लिंक मिलेगा, वह चैनल पढ़ सकेगा और लिंक दूसरों को भेज सकेगा। इस लिंक को रद्द नहीं किया जा सकता।</string>
+    <string name="views">व्यू: %1$d</string>
+    <string name="channel_react">पाठकों को रिएक्शन देने दें</string>
+    <string name="channel_react_about">किसने रिएक्शन दिया, यह कोई नहीं देख सकता, आप भी नहीं</string>
+    <string name="channel_counts_about">व्यू और रिएक्शन के साथ किसी का नाम नहीं आता। जिसके पास भी लिंक है, वह इनकी गिनती बढ़ा सकता है। इसलिए इन्हें वोट नहीं माना जा सकता।</string>
     <string name="channel_mine">आपका चैनल</string>
     <string name="channel_reading">आप यह चैनल पढ़ते हैं</string>
     <string name="channel_seeking">मालिक को ढूँढ रहे हैं</string>

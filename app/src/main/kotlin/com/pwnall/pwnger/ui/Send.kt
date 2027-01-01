@@ -38,9 +38,11 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pwnall.pwnger.Clip
 import com.pwnall.pwnger.Core
 import com.pwnall.pwnger.Making
 import com.pwnall.pwnger.Offered
+import com.pwnall.pwnger.PACK
 import com.pwnall.pwnger.Picked
 import com.pwnall.pwnger.Quality
 import com.pwnall.pwnger.R
@@ -53,6 +55,7 @@ import com.pwnall.pwnger.read
 import com.pwnall.pwnger.theirs
 import java.io.IOException
 import java.io.InputStream
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.ceil
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.async
@@ -66,6 +69,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import uniffi.msgr.Words
+import uniffi.msgr.heaviestPack
 import uniffi.msgr.largest
 
 /**
@@ -189,7 +193,6 @@ fun SharePage() {
     // A hidden chat may have hidden again: then there is nobody to give it to.
     val ready = talks.orEmpty().filter { it.ready }
     val failed = stringResource(R.string.file_failed)
-    val unplayable = stringResource(R.string.cannot_play)
     // Asked once: a silent program is waited for every time.
     val known = remember(shared) { mutableMapOf<Uri, Offered>() }
     // A file that will be on its way for long, and how much is not.
@@ -201,6 +204,7 @@ fun SharePage() {
         val about: suspend (Uri) -> Offered = { known[it] ?: core.about(it).also { said -> known[it] = said } }
         // Whoever turns away from it does not go on asking other programs.
         suspend fun <T : Any> asking(work: suspend () -> T): T? = merge(flow<T?> { emit(work()) }, snapshotFlow { core.shared }.filter { it !== shared }.map { null }).first()
+        val clips = ConcurrentHashMap<Uri, Clip>()
         // All at once: one silent program is waited for no longer than several.
         val files = asking {
             coroutineScope {
@@ -211,7 +215,11 @@ fun SharePage() {
                             core.typeOf(context, it, shared.type, about)?.takeIf { type ->
                                 shared.files.size == 1 || core.soon(wait = 15.seconds) {
                                     val files = context.contentResolver
-                                    if (type.startsWith("image/")) files.glance(it).outWidth > 0 else files.read(it).use(InputStream::read) >= 0
+                                    when {
+                                        type.startsWith("image/") -> files.glance(it).outWidth > 0
+                                        type.startsWith("video/") -> runCatching { clip { film -> film.setDataSource(context, it.theirs()) } }.onSuccess { clip -> clips[it] = clip }.isSuccess
+                                        else -> files.read(it).use(InputStream::read) >= 0
+                                    }
                                 } == true
                             }
                         } catch (_: IOException) {
@@ -227,10 +235,14 @@ fun SharePage() {
         fun plain(type: String?) = !type.orEmpty().startsWith("image/") && !type.orEmpty().startsWith("video/")
         if (!sure) {
             val advised = core.ask { it.advised(talk.id) } ?: return false
-            val sizes = asking { files.filter { plain(it.second) }.mapNotNull { about(it.first).size } } ?: return false
+            val offered = asking { files.filter { plain(it.second) }.map { about(it.first) } } ?: return false
+            // A video is made anew, and nobody can say exactly how large it will be.
+            val sizes = offered.mapNotNull { it.size } + clips.values.map(Quality.Medium::size).filter { it > 0 }
             // Before the first of them has gone.
-            core.ask { s -> sizes.forEach { s.fits(talk.id, it) } } ?: return false
+            val fits = core.ask { s -> runCatching { sizes.forEach { s.fits(talk.id, it) } } } ?: return false
             if (core.session.value !== session || core.shared !== shared) return false
+            fits.onFailure { return false.also { _ -> core.trouble(it) } }
+            if (offered.any { it.name.endsWith(PACK, true) && (it.size ?: 0) > heaviestPack() }) return false.also { core.say(failed) }
             val most = sizes.maxOrNull() ?: 0
             if (most > advised) return false.also { heavy = Triple(talk.id, most, advised) }
         }
@@ -250,14 +262,9 @@ fun SharePage() {
             if (core.session.value !== session) return true
             when {
                 type.orEmpty().startsWith("image/") -> core.studio.photo(talk.id, file)
-                // On its own: a cloud that is silent about one film holds up nothing else.
-                type.orEmpty().startsWith("video/") -> core.scope.launch {
-                    val clip = core.clip(file)
-                    if (core.session.value !== session) return@launch
-                    // Made anew, a video loses what is written inside it, such as the place where it was shot. As it is, it would
-                    // tell that. Whoever wants it so sends it as a file.
-                    if (clip == null) core.say(unplayable) else core.studio.video(talk.id, null, file, clip, Quality.Medium, false)
-                }
+                // Made anew, a video loses what is written inside it, such as the place where it was shot. As it is, it would
+                // tell that. Whoever wants it so sends it as a file.
+                type.orEmpty().startsWith("video/") -> clips[file]?.let { core.studio.video(talk.id, null, file, it, Quality.Medium, false) }
                 offered != null -> core.studio.file(talk.id, null, file, offered)
             }
         }

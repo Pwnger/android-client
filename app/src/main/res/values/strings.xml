@@ -35,6 +35,10 @@
     <string name="channel_about">Only you can write, and only from this device; everyone with the link can read. The phone hands out the posts itself: while the app is closed, new readers get nothing.</string>
     <string name="channel_broken">Reading has stopped</string>
     <string name="channel_link_about">Whoever gets this link can read the channel and pass the link on. It cannot be revoked.</string>
+    <string name="views">Views: %1$d</string>
+    <string name="channel_react">Let readers react</string>
+    <string name="channel_react_about">Nobody sees who it was, not even you</string>
+    <string name="channel_counts_about">Views and reactions come without names. Whoever has the link can add to them, so they are not votes.</string>
     <string name="channel_mine">Your channel</string>
     <string name="channel_reading">You read this channel</string>
     <string name="channel_seeking">Looking for the owner</string>

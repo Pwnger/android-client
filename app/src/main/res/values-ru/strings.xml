@@ -33,6 +33,10 @@
     <string name="channel_about">Писать сможете только вы и только с этого устройства, читать — все, у кого есть ссылка. Записи раздаёт сам телефон: пока приложение закрыто, новые читатели их не получат.</string>
     <string name="channel_broken">Чтение остановлено</string>
     <string name="channel_link_about">Кто получит эту ссылку, сможет читать канал и передать её дальше. Отозвать её нельзя.</string>
+    <string name="views">Просмотры: %1$d</string>
+    <string name="channel_react">Разрешить читателям реакции</string>
+    <string name="channel_react_about">Кто это был, не видит никто, даже вы</string>
+    <string name="channel_counts_about">Просмотры и реакции приходят без имён. Добавить их может любой, у кого есть ссылка, поэтому это не голосование.</string>
     <string name="channel_mine">Ваш канал</string>
     <string name="channel_reading">Вы читаете канал</string>
     <string name="channel_seeking">Ищем владельца</string>

@@ -371,7 +371,15 @@ private fun Feed(talk: Talk.Feed) {
     if (c.broken) Warning(stringResource(R.string.broken_about))
     Note(stringResource(R.string.channel_link_about))
     Shared(c.link)
-    if (!c.mine) Translated(c.id)
+    if (c.mine) {
+        val core = core
+        Cards {
+            Toggle(stringResource(R.string.channel_react), c.reactions, stringResource(R.string.channel_react_about), R.drawable.ic_add_reaction) { on ->
+                core.tell { it.setChannelReactions(c.id, on) }
+            }
+        }
+        Note(stringResource(R.string.channel_counts_about))
+    } else Translated(c.id)
     Shelves(c.id)
     Drastic(R.string.delete_channel) { Delete(talk, it) }
 }

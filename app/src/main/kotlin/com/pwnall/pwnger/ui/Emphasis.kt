@@ -138,7 +138,9 @@ else pointerInput(links, covered) {
 private fun TextLayoutResult.letter(at: Offset): Int? {
     // The place between two letters that is the nearest one: the finger is on one of them, or beside the text.
     val near = getOffsetForPosition(at)
-    return (near - 1..near).find { it in layoutInput.text.indices && getBoundingBox(it).contains(at) }
+    // An emoji and a letter with signs on it take several places, and only the first of them has a width.
+    val before = (near - 1 downTo 0).find { getBoundingBox(it).width > 0 }
+    return listOfNotNull(before, near).find { it in layoutInput.text.indices && getBoundingBox(it).contains(at) }
 }
 
 /**

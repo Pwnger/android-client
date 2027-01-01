@@ -447,5 +447,23 @@ class GuardTest : Stage() {
         assertTrue(core.session.value !== last)
         assertFalse(core.hidden)
         assertTrue(core.talks.value!!.isEmpty())
+
+        // Logged out while the password is still being looked at: the entrance does not offer the fingerprint of what is gone.
+        settings()
+        tap("Пароль под принуждением")
+        set("шестой пароль", "седьмой пароль")
+        see("Пароль под принуждением задан")
+        gone("Пароль под принуждением задан")
+        tap("Открывать отпечатком")
+        type("Пароль", "шестой пароль")
+        tap("Сохранить")
+        finger()
+        until("fingerprint on") { core.finger.on.takeIf { it } }
+        core.scope.launch { core.uncover("седьмой пароль") }
+        until("being looked at") { core.checks.value.takeIf { it == 1 } }
+        core.lock()
+        until("looked at") { core.checks.value.takeIf { it == 0 } }
+        until("fingerprint off") { core.finger.on.takeIf { !it } }
+        see("С возвращением")
     }
 }

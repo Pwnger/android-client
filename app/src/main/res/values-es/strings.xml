@@ -33,6 +33,10 @@
     <string name="channel_about">Solo tú podrás publicar y solo desde este dispositivo. Cualquiera que tenga el enlace podrá leer las publicaciones. El propio teléfono las distribuye. Mientras la aplicación esté cerrada, los nuevos lectores no las recibirán.</string>
     <string name="channel_broken">Lectura detenida</string>
     <string name="channel_link_about">Quien reciba este enlace podrá leer el canal y compartir el enlace con otras personas. No se puede revocar.</string>
+    <string name="views">Visualizaciones: %1$d</string>
+    <string name="channel_react">Permitir reacciones de los lectores</string>
+    <string name="channel_react_about">Nadie puede ver quién reaccionó, ni siquiera tú</string>
+    <string name="channel_counts_about">Las visualizaciones y las reacciones llegan sin nombres. Cualquiera que tenga el enlace puede aumentar ambas cifras, así que no equivalen a una votación.</string>
     <string name="channel_mine">Tu canal</string>
     <string name="channel_reading">Lees este canal</string>
     <string name="channel_seeking">Buscando al propietario</string>

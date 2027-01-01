@@ -509,7 +509,7 @@ class SendTest : Stage() {
         friend.hears(me) { (it.content as? Content.Photo)?.ready == true }
         // The second one cannot be opened, is no photo or has nothing in it: the first does not go alone either, or a new try would
         // send it twice.
-        for ((bad, type) in listOf(null to "image/png", ByteArray(0) to "image/png", ByteArray(0) to "text/plain")) {
+        for ((bad, type) in listOf(null to "image/png", ByteArray(0) to "image/png", ByteArray(0) to "text/plain", ByteArray(100) to "video/mp4")) {
             share(Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, arrayListOf(content("закат.png", photo, type = "image/png"), content("нет", bad, type = type))))
             see("Кому отправить")
             tap("Борис")

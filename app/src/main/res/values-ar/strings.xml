@@ -33,6 +33,10 @@
     <string name="channel_about">يمكنك وحدك النشر ومن هذا الجهاز فقط، ويمكن لكل من لديه الرابط القراءة. يوزع الهاتف نفسه المنشورات، لذا لن يتلقاها القراء الجدد ما دام التطبيق مغلقا.</string>
     <string name="channel_broken">توقفت القراءة</string>
     <string name="channel_link_about">يمكن لكل من يحصل على هذا الرابط قراءة القناة ومشاركة الرابط مع غيره. لا يمكن إبطال الرابط.</string>
+    <string name="views">المشاهدات: %1$d</string>
+    <string name="channel_react">السماح للقراء بالتفاعل</string>
+    <string name="channel_react_about">لا أحد يرى من تفاعل، حتى أنت</string>
+    <string name="channel_counts_about">تصل المشاهدات والتفاعلات دون أسماء. يمكن لأي شخص لديه الرابط زيادة عدد المشاهدات والتفاعلات، لذا لا يُعد هذا تصويتا.</string>
     <string name="channel_mine">قناتك</string>
     <string name="channel_reading">أنت تقرأ هذه القناة</string>
     <string name="channel_seeking">جارٍ البحث عن المالك</string>

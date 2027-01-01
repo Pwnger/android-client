@@ -3,14 +3,15 @@ package com.pwnall.pwnger
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.longClick
@@ -18,6 +19,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.AnnotatedString
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -347,6 +349,13 @@ class SmileTest : Stage() {
         hold("Ключ лежит под")
         tap("Показать скрытый текст")
         see("ковриком")
+        // The right half of an emoji belongs to it too.
+        friend.sendText(me, null, "**😀😀😀😀**")
+        val sand = hasText("▒", substring = true)
+        until("hidden emoji") { screen.onAllNodes(sand, useUnmergedTree = true).fetchSemanticsNodes().takeIf { it.isNotEmpty() } }
+        screen.mainClock.advanceTimeBy(700)
+        screen.onNode(sand, useUnmergedTree = true).performTouchInput { click(Offset(width * 0.95f, centerY)) }
+        see("😀😀😀😀")
 
         hold("Ключ лежит под")
         tap("Закрепить сообщение")

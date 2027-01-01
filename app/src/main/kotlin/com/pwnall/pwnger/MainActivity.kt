@@ -103,10 +103,12 @@ class MainActivity : Window() {
 
     /** Another program shares something. Nothing goes anywhere until the person has chosen the chat. */
     private fun offered(intent: Intent): Shared? {
-        val files = if (intent.action == Intent.ACTION_SEND) listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
+        val files: List<Uri?> = if (intent.action == Intent.ACTION_SEND) listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
         else IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
         // A path instead of an address could point at our own files.
         val theirs = files.filterNotNull().filter { it.scheme == ContentResolver.SCHEME_CONTENT }
+        // All of it or nothing: nobody would notice that one is missing.
+        if (theirs.size < files.size) return null
         // Several things come with a list of texts, some programs send a single one all the same.
         val texts = intent.getCharSequenceArrayListExtra(Intent.EXTRA_TEXT)?.filterNotNull() ?: listOfNotNull(intent.getCharSequenceExtra(Intent.EXTRA_TEXT))
         val text = texts.joinToString("\n").takeIf { it.isNotBlank() }
