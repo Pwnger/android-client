@@ -5,6 +5,8 @@ import java.io.File
 import org.junit.Test
 import org.robolectric.annotation.Config
 import uniffi.msgr.Content
+import uniffi.msgr.Source
+import uniffi.msgr.StickerPlace
 
 /** Pictures for the page of the app in F-Droid, one set per language: tools/screens.sh lays them into fastlane. */
 class ShopTest : Stage() {
@@ -23,6 +25,9 @@ class ShopTest : Stage() {
         tap(label(R.string.photo_blurred))
         friend.speak(me, 7.0)
         see(label(R.string.play))
+        // Love.
+        friend.sendSticker(me, null, StickerPlace(Source.Ours(0), 6))
+        see(app.getString(R.string.sticker_of, "Love"))
         session.sendText(chat, null, w.lines[2])
         val seq = friend.hears(me, w.lines[2]).seq
         friend.react(me, seq, "🔥")
