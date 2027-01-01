@@ -59,7 +59,8 @@ fun Pins(chat: Long, pins: List<Letter>, may: Boolean, go: (Long) -> Unit) {
     asked?.let { seq ->
         Sure(stringResource(R.string.unpin_sure), stringResource(R.string.unpin_about), stringResource(R.string.unpin), { asked = null }) { core.tell { it.pinLetter(chat, seq, false) } }
     }
-    val place = all.indexOf(now)
+    // Already in this frame, or the bar would blink when the one it shows is taken off.
+    val place = all.indexOf(shown(all, before, now))
     // While the bar goes away it keeps what it showed.
     var last by remember { mutableStateOf<Pair<Letter, Int>?>(null) }
     if (place >= 0) last = pins[place] to place

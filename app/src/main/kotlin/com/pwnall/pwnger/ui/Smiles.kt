@@ -183,7 +183,7 @@ fun Board(modifier: Modifier = Modifier, marked: Set<String> = emptySet(), hunt:
             }
         }
         if (found == null) {
-            val now by remember(cells) { derivedStateOf { (cells.getOrNull(grid.firstVisibleItemIndex + 1) as? Cell.Sign)?.group ?: 0 } }
+            val now by remember(cells) { derivedStateOf { cells.drop(grid.firstVisibleItemIndex).firstNotNullOfOrNull { it as? Cell.Sign }?.group ?: 0 } }
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
                 all.forEachIndexed { i, group ->
                     val back by animateColorAsState(if (now == i + 1) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent, label = "group")
