@@ -321,6 +321,8 @@ fun ChatPage(id: Long, at: Long?) {
         if (heard == null) return@LaunchedEffect
         // It must not sound on by itself.
         core.here(id, heard).first { !it }
+        // Something else may have been started meanwhile.
+        if (player.letter != heard) return@LaunchedEffect
         player.stop()
         cinema.stop()
     }

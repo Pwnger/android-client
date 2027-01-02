@@ -437,7 +437,8 @@ fun Reviewing(review: Review, player: Player, cinema: Cinema, mark: @Composable 
         on -> player.stop()
         else -> {
             player.letter = null
-            player.play(review.blob) { core.ask { it.voice(review.blob).part(review.span) } }
+            // Without a cut the whole: how long it is may not be known yet.
+            player.play(review.blob) { core.ask { s -> s.voice(review.blob).let { all -> review.cut?.let(all::part) ?: all } } }
         }
     }
     Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {

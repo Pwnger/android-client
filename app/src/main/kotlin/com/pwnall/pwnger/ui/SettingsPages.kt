@@ -139,16 +139,16 @@ fun NetworkPage() {
     val words = LocalResources.current
     var net by remember { mutableStateOf<Network?>(null) }
     var kept by remember { mutableStateOf<Network?>(null) }
+    // The duress password opens another one behind the curtain, and the page may be taken down only after that.
+    val own = remember { core.session.value }
     LaunchedEffect(Unit) {
-        net = core.networking.withLock { core.ask { it.network() } }
+        net = core.networking.withLock { core.ask { if (it === own) it.network() else null } }
         kept = net
     }
     fun save() {
         val new = net ?: return
         val old = kept
         kept = new
-        // It may have to wait, and another profile may be open by then.
-        val own = core.session.value
         core.scope.launch {
             val lacking = core.networking.withLock { core.ask { if (it === own) it.setNetwork(new) else null } }
             if (lacking == null) {
@@ -164,7 +164,7 @@ fun NetworkPage() {
     // Made anew while the camera was open, the page may not have read the settings yet.
     var code by remember { mutableStateOf<String?>(null) }
     var typed by remember { mutableIntStateOf(0) }
-    val pick = codePicker(typed) { read, _ -> code = read }
+    val pick = codePicker({ typed }) { read, _ -> code = read }
     LaunchedEffect(code, net == null) {
         val old = net ?: return@LaunchedEffect
         val code = code.also { code = null } ?: return@LaunchedEffect
@@ -640,7 +640,7 @@ fun PasswordPage() {
         core.scope.launch {
             // It takes a while, and another profile with a finger of its own may be open by then.
             val (finger, whose) = core.finger to core.profile
-            val login = core.logins
+            val (login, before) = core.logins to core.departures
             val was = finger.on
             var changed = false
             core.ask(known) { s, now ->
@@ -651,7 +651,7 @@ fun PasswordPage() {
             }
             // Logged out meanwhile, they hear of it at the entrance, but not in another profile.
             if (!changed || core.profile != whose) return@launch run { busy = false }
-            fun here() = visit.isActive && core.pages.last() == Page.Password && core.visible.value && !core.hidden
+            fun here() = visit.isActive && core.pages.last() == Page.Password && core.departures == before && core.visible.value && !core.hidden
             // In one notice: the next one would take the place of the first.
             val trouble = if (!was) null else if (screen != null && here()) finger.keep(screen, fresh, ::here) else R.string.finger_off
             busy = false
@@ -723,9 +723,10 @@ fun FarewellPage() {
     val work = remember { Work(core.scope) }
     val real = secret(own = true)
     fun erase() = work.run {
+        val before = core.stays
         core.ask(real.string, Page.Farewell) { s, now -> s.checkPassword(now) } ?: return@run
-        // Back in the middle is a change of mind. A window that the system makes anew is not.
-        if (Page.Farewell in core.pages) core.destroy()
+        // Back in the middle is a change of mind. Leaving the program or a window that the system makes anew is not.
+        if (core.stays == before) core.destroy()
     }
     Sheet(stringResource(R.string.farewell), stringResource(R.string.farewell_about)) {
         Warning(stringResource(R.string.farewell_warning))

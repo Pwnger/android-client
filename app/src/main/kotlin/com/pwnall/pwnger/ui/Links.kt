@@ -163,7 +163,7 @@ fun OpenPage(page: Page) {
         link = text
         typed++
     }
-    val pick = codePicker(typed) { code, live ->
+    val pick = codePicker({ typed }) { code, live ->
         link = code
         seen = code.takeIf { live }
     }

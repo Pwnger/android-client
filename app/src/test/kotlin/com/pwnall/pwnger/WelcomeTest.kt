@@ -3,6 +3,7 @@ package com.pwnall.pwnger
 import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.text.TextRange
 import com.pwnall.pwnger.ui.PASSWORD_STEP
+import com.pwnall.pwnger.ui.Page
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -130,6 +132,9 @@ class WelcomeTest : Stage() {
         enter()
         meet("Борис")
         back()
+        val s = core.session.value!!
+        s.hide(s.contacts().single().id, "сиреневый")
+        assertTrue(s.reveal("сиреневый", s.veils()))
         settings()
         tap("Удалить аккаунт")
         shot("farewell")
@@ -144,7 +149,24 @@ class WelcomeTest : Stage() {
         screen.onNode(hasSetTextAction()).performImeAction()
         screen.waitForIdle()
         assertFalse(core.entering || core.session.value == null)
-        tap("Удалить безвозвратно")
+        // Back in the middle is a change of mind, also for whoever opens the page again at once.
+        val button = screen.onNode(hasText("Удалить безвозвратно")).fetchSemanticsNode().config[SemanticsActions.OnClick].action!!
+        screen.runOnUiThread {
+            assertTrue(button())
+            core.back()
+            core.go(Page.Farewell)
+        }
+        until("the check is over") { Unit.takeIf { core.checks.value == 0 } }
+        screen.waitForIdle()
+        assertTrue(left().isNotEmpty())
+        type("Пароль", PASSWORD)
+        // Left at once: the page goes with the hidden chats, and what it was told to do is done all the same.
+        val again = screen.onNode(hasText("Удалить безвозвратно")).fetchSemanticsNode().config[SemanticsActions.OnClick].action!!
+        screen.runOnUiThread {
+            assertTrue(again())
+            core.leave()
+            core.enterScreen()
+        }
         see("Разговор без посредников")
         assertEquals(emptyList<String>(), left())
         assertNull(core.session.value)

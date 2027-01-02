@@ -119,25 +119,20 @@ private fun chooser(camera: Class<out Lens>, gallery: Boolean = true, picked: (U
 
 /** Gives the code that was found and whether our camera has seen it just now. Another [typed] is what the person has put there by hand meanwhile. */
 @Composable
-fun codePicker(typed: Any?, found: (String, Boolean) -> Unit): () -> Unit {
+fun codePicker(typed: () -> Any?, found: (String, Boolean) -> Unit): () -> Unit {
     val core = core
     val context = LocalContext.current
     val words = LocalResources.current
     val scope = rememberCoroutineScope()
     // A picture from a slow cloud must not take the place of what was chosen after it.
     var reading by remember { mutableStateOf<Job?>(null) }
-    var seen by remember { mutableStateOf(typed) }
-    // Not when the page appears: the answer of the gallery may have come before that.
-    LaunchedEffect(typed) {
-        if (typed != seen) reading?.cancel()
-        seen = typed
-    }
     return chooser(ScanActivity::class.java) { file ->
         reading?.cancel()
         core.scanned?.let {
             core.scanned = null
             return@chooser found(it, true)
         }
+        val before = typed()
         reading = scope.launch {
             val code = withContext(Dispatchers.IO) {
                 try {
@@ -146,6 +141,7 @@ fun codePicker(typed: Any?, found: (String, Boolean) -> Unit): () -> Unit {
                     null
                 }
             }
+            if (typed() != before) return@launch
             if (code == null) core.say(words.getString(R.string.no_code_there)) else found(code, false)
         }
     }

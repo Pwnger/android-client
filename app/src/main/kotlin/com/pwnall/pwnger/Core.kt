@@ -939,7 +939,8 @@ class Core(private val app: Application) {
 
     /** Deletes [chats] and what was not finished in them: with somebody from a common group the same chat may begin again. */
     fun erase(chats: List<Long>, work: (Session) -> Unit) = scope.launch {
-        if (ask(work = work) == null) return@launch
+        // After what is being sent: if that does not go, its words come back to the draft.
+        if (ask(lane, work) == null) return@launch
         pending.keys.removeAll(chats.toSet())
         forgetAll()
     }
@@ -1233,9 +1234,14 @@ class Core(private val app: Application) {
             is Page.Once -> endViewing()
             // Turned down: it must not come up again when the screen is made anew.
             is Page.Share -> shared = null
+            Page.Farewell -> stays++
             else -> {}
         }
     }
+
+    /** How many times somebody went back from the page that deletes the account: it may also go by itself. */
+    var stays = 0
+        private set
 
     /**
      * Back to the list, and with [chat] this chat above it. A photo being edited or a video is nowhere else yet: it stays

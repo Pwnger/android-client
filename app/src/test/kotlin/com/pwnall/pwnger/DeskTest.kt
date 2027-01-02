@@ -1,6 +1,7 @@
 package com.pwnall.pwnger
 
 import android.content.Intent
+import android.os.Looper
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.delete
 import androidx.compose.foundation.text.input.insert
@@ -16,6 +17,7 @@ import com.pwnall.pwnger.ui.Page
 import com.pwnall.pwnger.ui.sent
 import com.pwnall.pwnger.ui.switch
 import com.pwnall.pwnger.ui.words
+import java.util.concurrent.CountDownLatch
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
@@ -323,7 +325,18 @@ class DeskTest : Stage() {
         var left: String? = null
         core.scope.launch { sent = core.send(99, null, Words("недописанное")); left = core.draft(99)?.text }
         until("not sent and not lost") { left?.takeIf { sent == false && it == "недописанное" } }
-        core.erase(listOf(99)) {}
+        // It may be deleted while the text is still on its way: nothing comes back then.
+        val gate = CountDownLatch(1)
+        sent = null
+        core.scope.launch(core.lane) { gate.await() }
+        core.scope.launch(start = CoroutineStart.UNDISPATCHED) { sent = core.send(99, null, Words("недописанное")) }
+        val erased = core.erase(listOf(99)) {}
+        repeat(10) {
+            Thread.sleep(20)
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        gate.countDown()
+        until("erased") { Unit.takeIf { erased.isCompleted && sent == false } }
         settings()
         tap("Удалить скрытые чаты")
         shot("drop-hidden")

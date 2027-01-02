@@ -37,6 +37,21 @@ jobs:
       - run: python3 core/tools/docs.py
       - run: python3 core/tools/words.py --check
 
+  # GitHub does not count checks that were started by name for a pull request: update.yml would wait for them forever.
+  tell:
+    if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+    needs: [test]
+    runs-on: ubuntu-24.04
+    permissions:
+      statuses: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for name in test; do
+            gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state=success -f context="$name" --silent
+          done
+
   newest:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
