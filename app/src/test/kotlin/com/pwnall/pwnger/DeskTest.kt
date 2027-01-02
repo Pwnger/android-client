@@ -318,7 +318,7 @@ class DeskTest : Stage() {
             core.leave()
             core.enterScreen()
         }
-        until("the rest in the database") { rest?.takeIf { it == Words(", а это") } }
+        assertEquals(Words(", а это"), until("the rest in the database") { rest })
         // Another text in its place may begin with the same letters, and it stays whole.
         rest = null
         core.scope.launch {

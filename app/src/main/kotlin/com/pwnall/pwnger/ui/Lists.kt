@@ -225,7 +225,9 @@ fun ChecklistPage(page: Page.Checklist) {
     val now = written()
     // Read anew each time: the last letters may not have been drawn yet.
     fun kept() = written().takeIf { it.title.isNotEmpty() || it.points.isNotEmpty() }
-    fun keep() = kept().let { list -> core.tell(core.lane) { s -> s.keepList(page.chat, list) } }
+    // As on the page of the network: behind the curtain the duress password may have opened another database.
+    val own = remember { core.session.value }
+    fun keep() = kept().let { list -> core.tell(core.lane) { s -> if (s === own) s.keepList(page.chat, list) } }
     LaunchedEffect(now, ready) {
         if (!ready || sent) return@LaunchedEffect
         core.listing = page.chat to ::kept

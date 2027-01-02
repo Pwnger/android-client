@@ -336,7 +336,7 @@ fun ChatPage(id: Long, at: Long?) {
                 Pins(id, desk.pins, talk.ready) { desk.aim = it }
             }
         },
-        bottomBar = { Bottom(talk, player, cinema, desk, take, review) },
+        bottomBar = { Bottom(talk, at, player, cinema, desk, take, review) },
     ) { room ->
         Box(Modifier.padding(room).fillMaxSize()) {
             // A damaged circle or one that can no longer be sent draws nothing, and the letters are in plain sight.
@@ -1169,7 +1169,7 @@ fun MorphButton(on: Boolean, label: String, off: Int, then: Int, size: Int, clic
 private enum class Mode { Write, Record, Review, Answer, Silent }
 
 @Composable
-private fun Bottom(talk: Talk, player: Player, cinema: Cinema, desk: Desk, take: Take?, review: Review?) {
+private fun Bottom(talk: Talk, at: Long?, player: Player, cinema: Cinema, desk: Desk, take: Take?, review: Review?) {
     val core = core
     val studio = core.studio
     val words = LocalResources.current
@@ -1206,8 +1206,8 @@ private fun Bottom(talk: Talk, player: Player, cinema: Cinema, desk: Desk, take:
         loaded = turn
         snapshotFlow { text.words }.drop(1).collect { core.keepDraft(talk.id, it) }
     }
-    // While this page slides away, another chat is open already, and that one answers for its own field.
-    if (loaded == core.given && (core.pages.lastOrNull() as? Page.Chat)?.id == talk.id) DisposableEffect(talk.id) {
+    // While this page slides away, another one is open already, maybe of the same chat, and that one answers for its own field.
+    if (loaded == core.given && core.pages.lastOrNull() == Page.Chat(talk.id, at)) DisposableEffect(talk.id) {
         val mine = talk.id to { text.words }
         core.editor = mine
         onDispose { if (core.editor === mine) core.editor = null }
