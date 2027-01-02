@@ -2,9 +2,16 @@ package com.pwnall.pwnger
 
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothGatt
+import android.bluetooth.BluetoothGattCharacteristic
+import android.bluetooth.BluetoothGattDescriptor
+import android.bluetooth.BluetoothGattServer
+import android.bluetooth.BluetoothGattService
 import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothProfile
 import android.bluetooth.BluetoothServerSocket
 import android.bluetooth.BluetoothSocket
+import android.bluetooth.BluetoothStatusCodes
 import android.bluetooth.le.ScanRecord
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
@@ -51,6 +58,7 @@ import org.robolectric.annotation.RealObject
 import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowBluetoothAdapter
 import org.robolectric.shadows.ShadowBluetoothDevice
+import org.robolectric.shadows.ShadowBluetoothGattServer
 import org.robolectric.shadows.ShadowBluetoothServerSocket
 import org.robolectric.shadows.ShadowBluetoothSocket
 import org.robolectric.shadows.ShadowNetworkInfo
@@ -127,6 +135,30 @@ class Adapter : ShadowBluetoothAdapter() {
     }
 }
 
+/** Hands over what we tell a neighbour: Robolectric has no such call. */
+@Implements(BluetoothGattServer::class)
+class Gatt : ShadowBluetoothGattServer() {
+    @Implementation
+    public override fun addService(service: BluetoothGattService): Boolean {
+        pipe = service.characteristics.single()
+        desk = this
+        return super.addService(service)
+    }
+
+    @Implementation
+    fun notifyCharacteristicChanged(device: BluetoothDevice, characteristic: BluetoothGattCharacteristic, confirm: Boolean, value: ByteArray): Int {
+        said.add(value)
+        gattServerCallback.onNotificationSent(device, BluetoothGatt.GATT_SUCCESS)
+        return BluetoothStatusCodes.SUCCESS
+    }
+
+    companion object {
+        @Volatile var desk: Gatt? = null
+        @Volatile lateinit var pipe: BluetoothGattCharacteristic
+        val said = java.util.concurrent.LinkedBlockingQueue<ByteArray>()
+    }
+}
+
 @Implements(BluetoothDevice::class)
 class Device : ShadowBluetoothDevice() {
     @Implementation
@@ -188,7 +220,7 @@ class Door : ShadowBluetoothServerSocket() {
     }
 }
 
-@Config(shadows = [RealPair::class, RealOs::class, Adapter::class, Device::class, Socket::class, Door::class, Direct::class])
+@Config(shadows = [RealPair::class, RealOs::class, Adapter::class, Device::class, Socket::class, Door::class, Direct::class, Gatt::class])
 class RadioTest : Stage() {
     private lateinit var anna: Session
     private lateinit var boris: Session
@@ -233,7 +265,8 @@ class RadioTest : Stage() {
         val data = byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8, 0, 0x81.toByte())
         assertEquals(0x0102030405060708uL to 0x81, parseBeacon(data))
         assertArrayEquals(data, beacon(0x0102030405060708uL, 0x81))
-        assertEquals(ULong.MAX_VALUE to 0xFFFF, parseBeacon(beacon(ULong.MAX_VALUE, 0xFFFF)))
+        assertEquals(ULong.MAX_VALUE to 0xFF, parseBeacon(beacon(ULong.MAX_VALUE, 0xFF)))
+        for (psm in listOf(0, 0x25, 0x7F, 0x100, 0xFFFF)) assertNull(parseBeacon(beacon(1uL, psm)))
         assertNull(parseBeacon(null))
         assertNull(parseBeacon(ByteArray(9)))
         assertNull(parseBeacon(ByteArray(11)))
@@ -252,6 +285,12 @@ class RadioTest : Stage() {
         assertNotNull(done.second)
         assertTrue(anna.has(hers))
 
+        // They do not hear us and stay on the line: nobody waits as long as for a silent one.
+        val (still, open) = PipedInputStream(1 shl 16).let { it to PipedOutputStream(it) }
+        val deaf = object : java.io.OutputStream() {
+            override fun write(one: Int) = throw IOException()
+        }
+        val unheard = async { withTimeout(15_000) { carry(anna, still, deaf, Closeable(open::close), true) } }
         // The neighbour is silent and we were cancelled: waiting out the core's minutes is not allowed.
         val (from, to) = PipedInputStream(1 shl 16).let { it to PipedOutputStream(it) }
         val stuck = launch(Dispatchers.IO) { carry(anna, from, java.io.ByteArrayOutputStream(), Closeable(to::close), true) }
@@ -261,6 +300,30 @@ class RadioTest : Stage() {
         val (gone, end) = PipedInputStream(1 shl 16).let { it to PipedOutputStream(it) }
         end.close()
         assertNull(withTimeout(5_000) { carry(anna, gone, java.io.ByteArrayOutputStream(), Closeable {}, true) })
+        assertNull(unheard.await())
+    }
+
+    @Test
+    fun `lost piece ends the exchange and a flood does not fill the memory`() {
+        fun read(vararg pieces: ByteArray) = Wire { true }.also { pieces.forEach(it::hear) }.from.readBytes().toList()
+        assertEquals(listOf<Byte>(5, 6, 7), read(byteArrayOf(0, 5, 6), byteArrayOf(1), byteArrayOf(2, 7), byteArrayOf(-1), byteArrayOf(3, 9)))
+        assertEquals(listOf<Byte>(5), read(byteArrayOf(0, 5), byteArrayOf(2, 7), byteArrayOf(1, 8)))
+        assertEquals(emptyList<Byte>(), read(ByteArray(0), byteArrayOf(0, 5)))
+        val flood = Array(5_000) { byteArrayOf((it % 255).toByte(), 1) }
+        assertEquals(2048, read(*flood).size)
+
+        val said = mutableListOf<ByteArray>()
+        val one = Wire { said.add(it) }
+        one.to.write(ByteArray(19))
+        assertArrayEquals(ByteArray(20), said.single())
+        // Nobody says that there is room for the next one: whoever waits for it is let go by the end.
+        val waits = kotlin.concurrent.thread { quietly { one.last() } }
+        Thread.sleep(200)
+        assertTrue(waits.isAlive)
+        one.close()
+        waits.join(5_000)
+        assertFalse(waits.isAlive)
+        assertEquals(1, said.size)
     }
 
     @Test
@@ -281,6 +344,37 @@ class RadioTest : Stage() {
             until("Anna has the letter") { anna.has(hers).takeIf { it } }
             // The network here is a real one: the database of another test may be heard over it too.
             until("neighbour counted") { (anna.status().nearby > 0).takeIf { it } }
+
+            // Windows opens no channel: it writes into a characteristic. Here it is written anew: `number[1] | bytes`, 255 is the end.
+            boris.sendText(his, null, "По кусочкам")
+            val desk = Gatt.desk!!.gattServerCallback
+            val asks = Gatt.pipe.descriptors.single()
+            desk.onMtuChanged(boriss, 100)
+            desk.onDescriptorWriteRequest(boriss, 1, asks, false, true, 0, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)
+            val told = object : java.io.InputStream() {
+                private var number = 0
+                override fun read() = error("by pieces only")
+                override fun read(into: ByteArray, off: Int, len: Int): Int {
+                    val piece = Gatt.said.poll(30, java.util.concurrent.TimeUnit.SECONDS)!!
+                    if (piece[0] == 255.toByte()) return -1
+                    assertEquals(number.toByte(), piece[0])
+                    number = (number + 1) % 255
+                    assertTrue(piece.size in 2..97)
+                    return (piece.size - 1).also { piece.copyInto(into, off, 1) }
+                }
+            }
+            val write = object : java.io.OutputStream() {
+                private var number = 0
+                override fun write(one: Int) = error("by pieces only")
+                override fun write(all: ByteArray, off: Int, len: Int) = all.copyOfRange(off, off + len).asList().chunked(96).forEach {
+                    desk.onCharacteristicWriteRequest(boriss, 0, Gatt.pipe, false, false, 0, byteArrayOf(number.toByte()) + it)
+                    number = (number + 1) % 255
+                }
+            }
+            val last = { desk.onCharacteristicWriteRequest(boriss, 0, Gatt.pipe, false, false, 0, byteArrayOf(-1)) }
+            withTimeout(60_000) { assertNotNull(carry(boris, told, write, Closeable {}, true, last)) }
+            until("Anna has the second letter") { anna.messages(hers, 10).find { (it.content as? Content.Text)?.text == "По кусочкам" } }
+            desk.onConnectionStateChange(boriss, 0, BluetoothProfile.STATE_DISCONNECTED)
 
             // Now we start: the neighbour's name is greater than ours.
             anna.sendText(hers, null, "И у меня без интернета")

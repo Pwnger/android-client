@@ -33,10 +33,10 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.channels.BufferOverflow
@@ -49,6 +49,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import uniffi.msgr.Exchanged
@@ -68,11 +69,11 @@ private val LAST = 10.seconds
 private val PAUSE = 10.seconds
 private val MOST = 5.minutes
 
-/** Session name and L2CAP channel from a neighbour's advertisement. */
+/** Session name and L2CAP channel from a neighbour's advertisement. Programs are given no channels but these. */
 fun parseBeacon(data: ByteArray?): Pair<ULong, Int>? {
     if (data?.size != 10) return null
     val b = ByteBuffer.wrap(data)
-    return b.long.toULong() to b.short.toUShort().toInt()
+    return (b.long.toULong() to b.short.toUShort().toInt()).takeIf { it.second in 0x80..0xff }
 }
 
 fun beacon(own: ULong, psm: Int): ByteArray =
@@ -144,6 +145,9 @@ class Radio(private val context: Context, private val session: Session, private 
         val server = radio.listenUsingInsecureL2capChannel()
         val seen = Channel<ScanResult>(16, BufferOverflow.DROP_OLDEST)
         val guests = Channel<BluetoothSocket> { quietly { it.close() } }
+        val others = Channel<Wire> { it.close() }
+        // Without it the rest still find us.
+        val desk = runCatching { Desk(context, SERVICE.uuid, others) }.getOrNull()
         val scan = object : ScanCallback() {
             override fun onScanResult(type: Int, result: ScanResult) {
                 seen.trySend(result)
@@ -227,19 +231,21 @@ class Radio(private val context: Context, private val session: Session, private 
                 }
             }
             launch { combine(calls, listens) { a, b -> a || b }.collect { works.value = it } }
-            meetAll(seen, guests, busy) { own.value.let { it != null && it != session.nearbyName() } }
+            meetAll(seen, guests, others, busy) { own.value.let { it != null && it != session.nearbyName() } }
             coroutineContext.cancelChildren()
         } finally {
             quietly { server.close() }
+            quietly { desk?.close() }
+            others.cancel()
         }
     }
 
     /** Whom to come to and when is decided by the core, the same way for Wi-Fi. */
-    private suspend fun meetAll(seen: Channel<ScanResult>, guests: Channel<BluetoothSocket>, busy: AtomicInteger, stale: () -> Boolean) = coroutineScope {
-        suspend fun meet(socket: BluetoothSocket, first: Boolean) {
+    private suspend fun meetAll(seen: Channel<ScanResult>, guests: Channel<BluetoothSocket>, others: Channel<Wire>, busy: AtomicInteger, stale: () -> Boolean) = coroutineScope {
+        suspend fun <C : Closeable> meet(channel: C, talk: suspend (C) -> Unit) {
             busy.incrementAndGet()
             try {
-                quietly { socket.use { if (!first || connect(it)) exchange(it, first) } }
+                quietly { channel.use { talk(it) } }
             } finally {
                 busy.decrementAndGet()
             }
@@ -247,13 +253,26 @@ class Radio(private val context: Context, private val session: Session, private 
         // Whoever has come is answered at once, even while we are calling: they may be the very one we call. The rest
         // wait with the system, not here.
         // They have come to the name we had: under the new one they would not know when to come again.
-        repeat(GUESTS) { launch { for (guest in guests) quietly { guest.use { if (!stale()) meet(it, false) } } } }
+        repeat(GUESTS) {
+            launch {
+                while (true) select {
+                    guests.onReceive { guest -> quietly { guest.use { if (!stale()) meet(it) { exchange(it, false) } } } }
+                    others.onReceive { guest ->
+                        if (stale()) quietly { guest.use { it.hangUp() } } else meet(guest) {
+                            carry(session, it.from, it.to, it, false, it::last)
+                            // They hang up themselves when they have heard the last word.
+                            withTimeoutOrNull(LAST) { it.gone.await() } ?: it.hangUp()
+                        }
+                    }
+                }
+            }
+        }
         for (found in seen) {
             val (peer, psm) = parseBeacon(found.scanRecord?.getServiceData(SERVICE)) ?: continue
             // One connection at a time: on cheap phones a second one tears the first.
             if (busy.get() > 0 || stale() || !session.hears(peer)) continue
             // One broken neighbour, or a beacon with an impossible channel, must not silence the radio for the rest.
-            quietly { meet(found.device.createInsecureL2capChannel(psm), true) }
+            quietly { meet(found.device.createInsecureL2capChannel(psm)) { if (connect(it)) exchange(it, true) } }
         }
         coroutineContext.cancelChildren()
     }
@@ -284,6 +303,7 @@ suspend fun carry(
     to: OutputStream,
     channel: Closeable,
     first: Boolean,
+    last: () -> Unit = {},
 ): Exchanged? = withContext(Dispatchers.IO) {
     val (ours, core) = ParcelFileDescriptor.createSocketPair()
     val pipe = ours.fileDescriptor
@@ -292,9 +312,12 @@ suspend fun carry(
         quietly { Os.shutdown(pipe, OsConstants.SHUT_RDWR) }
         quietly { channel.close() }
     }
+    val deaf = CompletableDeferred<Unit>()
     val guard = launch(start = CoroutineStart.UNDISPATCHED) {
         try {
-            awaitCancellation()
+            // What they have said before they stopped hearing us is still taken.
+            deaf.await()
+            delay(LAST)
         } finally {
             end()
         }
@@ -305,7 +328,7 @@ suspend fun carry(
     }
     val moved = AtomicLong()
     val outward = launch {
-        quietly {
+        try {
             val rest = FileInputStream(pipe)
             val part = ByteArray(8 * 1024)
             while (true) {
@@ -314,6 +337,9 @@ suspend fun carry(
                 to.write(part, 0, got)
                 moved.set(nanoTime())
             }
+            last()
+        } catch (_: Exception) {
+            deaf.complete(Unit)
         }
     }
     try {
