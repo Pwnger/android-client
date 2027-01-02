@@ -232,6 +232,8 @@
     <string name="read_only">Mmiliki wa chaneli pekee ndiye anayeweza kuandika hapa</string>
     <string name="reception">Kupokea ujumbe</string>
     <string name="record_cut">Kurekodi kumesitishwa kwa sababu ujumbe umefikia urefu wa juu unaoruhusiwa</string>
+    <string name="record_broken">Mwisho wa rekodi haukuweza kuhifadhiwa</string>
+    <string name="photos_open">Kwanza tuma au funga picha ambazo tayari ziko wazi</string>
     <string name="record_short">Rekodi ni fupi mno</string>
     <string name="remove">Ondoa</string>
     <string name="remove_about">Mtu huyu hatapokea ujumbe mpya. Ujumbe ambao tayari ameupokea utabaki kwake.</string>

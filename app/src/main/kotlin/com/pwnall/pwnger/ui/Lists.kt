@@ -64,6 +64,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pwnall.pwnger.LISTED
 import com.pwnall.pwnger.R
 import com.pwnall.pwnger.TALES
 import com.pwnall.pwnger.Talk
@@ -96,7 +97,7 @@ private fun Who(of: Ticked, side: Dp) {
     val talks by core.talks.collectAsStateWithLifecycle()
     val own by remember { core.watch(TALES) { it.card() } }.collectAsStateWithLifecycle(null)
     val photo: Portrait? = if (of.mine) own?.photo else (talks?.find { it.id == of.contact } as? Talk.Person)?.contact?.photo
-    val image = photo?.let { picture(it.blob, true)?.getOrNull() }
+    val image = photo?.let { picture(it.blob, LISTED)?.getOrNull() }
     Box(Modifier.size(side).clip(CircleShape).background(MaterialTheme.colorScheme.tertiaryContainer).clearAndSetSemantics {}, Alignment.Center) {
         if (image != null) Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         else Text(

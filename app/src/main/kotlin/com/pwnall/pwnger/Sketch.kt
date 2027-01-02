@@ -100,6 +100,8 @@ class Sketch(photo: Bitmap) {
 
     /** Draws this part of the photo over the whole canvas. */
     fun paint(on: DrawScope, part: Rect) = with(on) {
+        // What is transparent would turn black in a JPEG, and it is seen here as it will be there.
+        drawRect(Color.White)
         val (w, h) = size.width / part.width to size.height / part.height
         translate(-part.left * w, -part.top * h) {
             val (x, y) = listOf(0f to 0f, w to 0f, w to h, 0f to h)[turns]
@@ -130,8 +132,6 @@ class Sketch(photo: Bitmap) {
         val full = Size(size.width * crop.width, size.height * crop.height)
         val scale = (SENT / full.maxDimension).coerceAtMost(1f)
         val out = createBitmap((full.width * scale).roundToInt().coerceAtLeast(1), (full.height * scale).roundToInt().coerceAtLeast(1))
-        // Transparent places would turn black in a JPEG.
-        out.eraseColor(android.graphics.Color.WHITE)
         val canvas = Canvas(out.asImageBitmap())
         CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, canvas, Size(out.width.toFloat(), out.height.toFloat())) { paint(this, crop) }
         return out

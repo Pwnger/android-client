@@ -232,6 +232,8 @@
     <string name="read_only">Тут може писати лише власник каналу</string>
     <string name="reception">Отримання повідомлень</string>
     <string name="record_cut">Запис зупинено. Досягнуто максимальної тривалості повідомлення</string>
+    <string name="record_broken">Кінець запису не вдалося зберегти</string>
+    <string name="photos_open">Спочатку надішліть або закрийте вже відкриті фото</string>
     <string name="record_short">Запис закороткий</string>
     <string name="remove">Прибрати</string>
     <string name="remove_about">Ця людина не отримуватиме нових повідомлень. Уже отримані в неї залишаться.</string>

@@ -124,7 +124,7 @@ fun Attach(chat: Long, shown: Boolean, answer: () -> Long?) {
         }
     }
     picture?.let { file -> OwnSticker(file, { picture = null }) { studio.sticker(chat, quoted(), file) } }
-    if (locating) Locating(chat, { at, once -> core.tell { it.sendSpot(chat, quoted(), at.latitude, at.longitude, ceil(at.accuracy).toInt(), once) } }) { locating = false }
+    if (locating) Locating(chat, { at, once -> quoted().let { to -> core.tell { it.sendSpot(chat, to, at.latitude, at.longitude, ceil(at.accuracy).toInt(), once) } } }) { locating = false }
     studio.picked[chat]?.firstOrNull()?.let { next ->
         key(next) { Offer(chat, next.file, { studio.picked[chat] = studio.picked[chat].orEmpty() - next }) {
             studio.answered(chat, next.to)
@@ -146,6 +146,8 @@ private fun Offer(chat: Long, file: Uri, close: () -> Unit, send: (Offered) -> U
         val size = about.size ?: 0
         when {
             size > largest() -> core.say(big)
+            // Refused anyway, perhaps because only the mailbox takes letters: not after it has been copied.
+            about.size != null && core.ask { it.fits(chat, about.size) } == null -> {}
             size > advised -> return@produceState run { value = about to advised }
             else -> send(about)
         }
@@ -199,6 +201,7 @@ fun SharePage() {
     // A hidden chat may have hidden again: then there is nobody to give it to.
     val ready = talks.orEmpty().filter { it.ready }
     val failed = stringResource(R.string.file_failed)
+    val crowded = stringResource(R.string.photos_open)
     // Asked once: a silent program is waited for every time.
     val known = remember(shared) { mutableMapOf<Uri, Offered>() }
     // A file that will be on its way for long, and how much is not.
@@ -252,7 +255,7 @@ fun SharePage() {
             val advised = core.ask { it.advised(talk.id) } ?: return false
             val offered = asking { files.filter { plain(it.second) }.map { about(it.first) } } ?: return false
             // A video is made anew, and nobody can say exactly how large it will be.
-            val sizes = offered.mapNotNull { it.size } + clips.values.map(Quality.Medium::size).filter { it > 0 }
+            val sizes = offered.mapNotNull { it.size } + listOfNotNull(shared.pack?.file()?.bytes?.size?.toLong()) + clips.values.map(Quality.Medium::size).filter { it > 0 }
             // Before the first of them has gone.
             val fits = core.ask { s -> runCatching { sizes.forEach { s.fits(talk.id, it) } } } ?: return false
             if (core.session.value !== session || core.shared !== shared) return false
@@ -265,9 +268,11 @@ fun SharePage() {
         val old = if (shared.text == null) Words("") else core.draft(talk.id) ?: return false
         // Turned down meanwhile, or another program has brought something else and that is what the page shows now.
         if (core.shared !== shared || core.talks.value.orEmpty().none { it.id == talk.id && it.ready }) return false
+        val single = files.singleOrNull()
+        // Each one that waits to be finished holds its whole picture in memory.
+        if (single?.second.orEmpty().startsWith("image/") && core.pages.count { it is Page.Edit } >= 4) return false.also { core.say(crowded) }
         shared.pack?.let { pack -> core.studio.pack(talk.id, null) { pack } }
         shared.text?.let { core.giveDraft(talk.id, if (old.text.isBlank()) Words(it) else old.copy(text = "${old.text}\n$it")) }
-        val single = files.singleOrNull()
         core.shared = null
         core.visit(talk.id)
         if (single != null && single.second.orEmpty().startsWith("video/")) return true.also { core.go(Page.Prepare(talk.id, null, single.first)) }

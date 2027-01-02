@@ -232,6 +232,8 @@
     <string name="read_only">Писать здесь может только владелец канала</string>
     <string name="reception">Получение писем</string>
     <string name="record_cut">Запись остановлена: длиннее сообщение не бывает</string>
+    <string name="record_broken">Конец записи сохранить не удалось</string>
+    <string name="photos_open">Сначала отправьте или закройте уже открытые фотографии</string>
     <string name="record_short">Запись слишком короткая</string>
     <string name="remove">Убрать</string>
     <string name="remove_about">Новых сообщений этот человек не получит. То, что уже пришло, у него останется.</string>

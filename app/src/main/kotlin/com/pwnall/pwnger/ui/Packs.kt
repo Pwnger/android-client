@@ -161,13 +161,13 @@ private fun Head(set: StickerSet) {
 
 /** A set in a letter: how it is called, how many stickers there are and the first of them. */
 @Composable
-fun PackLetter(m: Letter, set: Content.Pack, chat: Long, hold: () -> Unit) {
+fun PackLetter(m: Letter, set: Content.Pack, chat: Long, own: Boolean, hold: () -> Unit) {
     val core = core
     Column(Modifier.widthIn(min = 220.dp)) {
         val open = { if (set.ready) core.go(Page.Pack(chat = chat, seq = m.seq)) }
         Row(Modifier.combinedClickable(onLongClickLabel = stringResource(R.string.actions), onLongClick = hold, onClick = open).padding(12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             // Somebody's picture may show anything: whatever the settings say, it waits until the set is opened.
-            if (set.ready && m.outgoing) Sticker(set.blob, DpSize(56.dp, 56.dp), remember(m.seq) { Play(1) }) { core.ask { s -> s.setIn(chat, m.seq).use { it.open(0) } } }
+            if (set.ready && own) Sticker(set.blob, DpSize(56.dp, 56.dp), remember(m.seq) { Play(1) }) { core.ask { s -> s.setIn(chat, m.seq).use { it.open(0) } } }
             else Glyph(R.drawable.ic_mood, Modifier.background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(16.dp)).padding(16.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
             Column(Modifier.weight(1f, false)) {
                 Text(set.name, style = MaterialTheme.typography.titleMedium)

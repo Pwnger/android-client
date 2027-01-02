@@ -12,6 +12,7 @@ import android.os.PowerManager
 import android.provider.Settings
 import android.view.View
 import android.view.WindowManager
+import android.view.accessibility.AccessibilityManager
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContract
@@ -105,6 +106,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -158,6 +160,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleStartEffect
 import com.pwnall.pwnger.Core
+import com.pwnall.pwnger.LISTED
 import com.pwnall.pwnger.R
 import com.pwnall.pwnger.Talk
 import com.pwnall.pwnger.core
@@ -276,7 +279,7 @@ fun Face(who: Blocked, size: Dp) = Box(Modifier.size(size).clearAndSetSemantics 
 private fun Patch(id: Long, photo: Portrait?, turn: () -> Float, sign: @Composable (Color) -> Unit) {
     val (back, ink) = tones[(id % tones.size).toInt()]
     val shape = faces[(id % faces.size).toInt()].toShape()
-    val seen = photo?.let { picture(it.blob, true)?.getOrNull() }
+    val seen = photo?.let { picture(it.blob, LISTED)?.getOrNull() }
     Box(Modifier.fillMaxSize().graphicsLayer { rotationZ = turn() }.clip(shape).background(back))
     // Until it is read, the letter stands in for it.
     if (seen != null) Image(seen, null, Modifier.fillMaxSize().clip(shape), contentScale = ContentScale.Crop, filterQuality = FilterQuality.High)
@@ -338,6 +341,17 @@ fun Sheet(title: String, about: String? = null, above: @Composable (() -> Unit)?
             Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
         }
     }
+}
+
+/** Whether a screen reader leads through the page: nothing turns by itself then. It may be switched on at any moment. */
+@Composable
+fun aloud(): Boolean {
+    val manager = LocalContext.current.getSystemService(AccessibilityManager::class.java)
+    return produceState(manager.isTouchExplorationEnabled) {
+        val listener = AccessibilityManager.TouchExplorationStateChangeListener { value = it }
+        manager.addTouchExplorationStateChangeListener(listener)
+        awaitDispose { manager.removeTouchExplorationStateChangeListener(listener) }
+    }.value
 }
 
 /** On its side the phone has the buttons of the system or the camera hole to the left and right. Pages of [Sheet] keep clear of them already. */

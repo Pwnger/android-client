@@ -232,6 +232,8 @@
     <string name="read_only">لا يمكن لأحد الكتابة هنا سوى مالك القناة</string>
     <string name="reception">استلام الرسائل</string>
     <string name="record_cut">توقف التسجيل لأن الرسالة بلغت الحد الأقصى للمدة</string>
+    <string name="record_broken">تعذر حفظ نهاية التسجيل</string>
+    <string name="photos_open">أرسل الصور المفتوحة أو أغلقها أولاً</string>
     <string name="record_short">مدة التسجيل أقصر من اللازم</string>
     <string name="remove">إزالة</string>
     <string name="remove_about">لن يتلقى هذا الشخص رسائل جديدة، لكن الرسائل التي تلقاها ستبقى لديه.</string>

@@ -232,6 +232,8 @@
     <string name="read_only">Seul le propriétaire de la chaîne peut écrire ici</string>
     <string name="reception">Réception des messages</string>
     <string name="record_cut">L’enregistrement s’est arrêté, le message a atteint la durée maximale</string>
+    <string name="record_broken">Impossible d’enregistrer la fin de l’enregistrement</string>
+    <string name="photos_open">Envoyez ou fermez d’abord les photos déjà ouvertes</string>
     <string name="record_short">L’enregistrement est trop court</string>
     <string name="remove">Retirer</string>
     <string name="remove_about">Cette personne ne recevra plus de nouveaux messages, mais conservera ceux qu’elle a déjà reçus.</string>

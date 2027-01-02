@@ -232,6 +232,8 @@
     <string name="read_only">Chỉ chủ kênh mới có thể đăng bài ở đây</string>
     <string name="reception">Nhận tin nhắn</string>
     <string name="record_cut">Đã dừng ghi vì tin nhắn đã đạt thời lượng tối đa</string>
+    <string name="record_broken">Không lưu được phần cuối của bản ghi</string>
+    <string name="photos_open">Hãy gửi hoặc đóng các ảnh đang mở trước</string>
     <string name="record_short">Bản ghi âm quá ngắn</string>
     <string name="remove">Gỡ</string>
     <string name="remove_about">Người này sẽ không nhận được tin nhắn mới nhưng vẫn giữ được những tin nhắn đã nhận.</string>

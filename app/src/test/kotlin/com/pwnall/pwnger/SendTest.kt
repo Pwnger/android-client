@@ -22,7 +22,9 @@ import android.system.OsConstants
 import android.view.View
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.core.net.toUri
 import com.pwnall.pwnger.ui.Page
@@ -379,8 +381,7 @@ class SendTest : Stage() {
         see("Отправка вложения")
         shot("uploading")
         tap("Отменить отправку")
-        until("no letter") { letters().isEmpty().takeIf { it } }
-        assertEquals(0, core.session.value!!.status().waiting)
+        until("no letter") { (letters().isEmpty() && core.session.value!!.status().waiting == 0).takeIf { it } }
     }
 
     @Test
@@ -406,6 +407,40 @@ class SendTest : Stage() {
         see("Файл не прочитался или не записался")
         assertTrue(letters().isEmpty())
         assertTrue(core.studio.makings.isEmpty())
+    }
+
+    @Test
+    fun `the last letter before the lock and the name for another link`() {
+        enter()
+        val (friend, _) = meet("Борис")
+        type("Сообщение", "недописанно")
+        val field = screen.onNode(hasSetTextAction() and hasText("недописанно")).fetchSemanticsNode().config[SemanticsActions.SetText]
+        screen.runOnUiThread {
+            // Nobody has drawn it yet.
+            assertTrue(field.action!!(AnnotatedString("недописанное")))
+            core.lock()
+        }
+        type("Пароль", PASSWORD)
+        tap("Открыть")
+        tap("Борис")
+        see("недописанное")
+        // What comes from another program meanwhile is newer than the field.
+        screen.runOnUiThread {
+            core.giveDraft(only.id, Words("из другой программы"))
+            core.lock()
+        }
+        type("Пароль", PASSWORD)
+        tap("Открыть")
+        tap("Борис")
+        see("из другой программы")
+        back()
+
+        val (first, second) = listOf("Вера", "Глеб").map { friend.invite(it).link }
+        core.arrived = first
+        type(label(R.string.contact_name), "Вера")
+        core.arrived = second
+        until("another link") { screen.onAllNodes(hasText(second)).fetchSemanticsNodes().firstOrNull() }
+        assertTrue("the name was for another person", screen.onAllNodes(hasText("Вера")).fetchSemanticsNodes().isEmpty())
     }
 
     @Test

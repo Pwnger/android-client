@@ -121,6 +121,8 @@ class Finger(private val app: Context, private val name: String) {
             KeyStore.getInstance(STORE).run { load(null); deleteEntry(name) }
         } catch (_: GeneralSecurityException) {
             // Without the file this key no longer opens anything.
+        } catch (_: IOException) {
+        } catch (_: ProviderException) {
         }
     }
 

@@ -1,7 +1,6 @@
 package com.pwnall.pwnger.ui
 
 import android.graphics.Bitmap
-import android.view.accessibility.AccessibilityManager
 import androidx.annotation.RawRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -217,12 +216,11 @@ private fun Truth(next: () -> Unit) {
     // Whoever has touched the page looks at it at their own pace.
     var alone by remember { mutableStateOf(true) }
     var paper by remember { mutableStateOf<Paper?>(null) }
-    val context = LocalContext.current
-    val aloud = remember { context.getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled }
+    val aloud = aloud()
     val film = remember { Animatable(0f) }
     val scroll = rememberScrollState()
     var top by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(at) {
+    LaunchedEffect(at, aloud) {
         film.snapTo(0f)
         film.animateTo(1f, tween(2_600, easing = LinearEasing))
         val still = currentCoroutineContext()[MotionDurationScale]?.scaleFactor == 0f

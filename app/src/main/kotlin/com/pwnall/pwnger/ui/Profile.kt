@@ -39,6 +39,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pwnall.pwnger.CHATTED
 import com.pwnall.pwnger.Core
 import com.pwnall.pwnger.OURS
 import com.pwnall.pwnger.R
@@ -60,7 +61,11 @@ fun Since(photo: Portrait, color: Color = MaterialTheme.colorScheme.onSurfaceVar
 @Composable
 fun PortraitPage(page: Page.Portrait) = Box(Modifier.fillMaxSize().background(Color.Black), Alignment.Center) {
     CompositionLocalProvider(LocalContentColor provides Color.White) {
-        picture(page.photo.blob, true)?.getOrNull()?.let { Zoomed(it) }
+        val core = core
+        val shown = picture(page.photo.blob, CHATTED)
+        // It was replaced right under the finger.
+        LaunchedEffect(shown) { if (shown?.isFailure == true) core.pages.remove(page) }
+        shown?.getOrNull()?.let { Zoomed(it) }
         Tap(R.drawable.ic_arrow_back, stringResource(R.string.back), Modifier.align(Alignment.TopStart).systemBarsPadding().padding(4.dp), onClick = core::back)
         Box(Modifier.align(Alignment.BottomCenter).systemBarsPadding().padding(16.dp)) { Since(page.photo, Color.White) }
     }
@@ -90,7 +95,7 @@ fun ProfilePage() {
         val now = card ?: return@Sheet
         Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
             val photo = now.photo
-            val image = photo?.let { picture(it.blob, true)?.getOrNull() }
+            val image = photo?.let { picture(it.blob, CHATTED)?.getOrNull() }
             Box(Modifier.size(144.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh), Alignment.Center) {
                 val open = stringResource(R.string.open_photo)
                 if (photo != null && image != null) {
@@ -98,7 +103,7 @@ fun ProfilePage() {
                 } else Glyph(R.drawable.ic_account_circle, Modifier.size(72.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             photo?.let { Since(it) }
-            for (making in core.studio.makings) if (making.face) Preparing(making)
+            for (making in core.studio.makings) if (making.face) key(making) { Preparing(making) }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
                 Second(stringResource(R.string.choose_photo), icon = R.drawable.ic_photo_camera, onClick = pick)
                 if (photo != null) Quiet(stringResource(R.string.remove_photo)) { core.studio.face(null) }

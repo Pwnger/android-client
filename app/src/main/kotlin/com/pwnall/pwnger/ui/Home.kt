@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -70,7 +71,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -84,13 +87,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import java.util.Locale
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.takeWhile
 import com.pwnall.pwnger.OURS
 import com.pwnall.pwnger.R
 import com.pwnall.pwnger.Talk
 import com.pwnall.pwnger.allowed
+import java.util.Locale
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.takeWhile
 import uniffi.msgr.Content
 import uniffi.msgr.Finding
 import uniffi.msgr.Letter
@@ -276,7 +279,9 @@ private fun Header() {
     val blocked = status?.link is Link.Blocked && status?.carried == false
     // Letters may leave through the neighbours meanwhile.
     val offline = status?.link is Link.Offline && status?.offline == false
-    Column(Modifier.padding(horizontal = 16.dp), horizontalAlignment = Alignment.End) {
+    // In a short window with large letters the chats need room too.
+    val most = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } / 3
+    Column(Modifier.heightIn(max = most).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalAlignment = Alignment.End) {
         Warning(if (blocked) stringResource(R.string.blocked) else if (offline) stringResource(R.string.offline) else null)
         AnimatedVisibility(blocked) { Quiet(stringResource(R.string.bridges_more)) { core.go(Page.Network) } }
     }

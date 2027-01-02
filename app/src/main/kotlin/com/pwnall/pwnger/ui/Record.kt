@@ -396,8 +396,11 @@ class Review(unsent: Unsent) {
     /** The chosen part, from 0 to 1. */
     val trim = RangeSliderState()
     val part get() = trim.startValue..trim.endValue
-    val span get() = (part.start * ms).toLong()..(part.endInclusive * ms).toLong()
+    val span get() = at(part.start)..at(part.endInclusive)
     val cut get() = span.takeIf { part != 0f..1f }
+
+    /** The core cuts a voice between its frames of 20 ms: what is heard here must be what goes. */
+    private fun at(share: Float) = (share * ms).toLong().let { if (circle) it else (it + 19) / 20 * 20 }
 
     /** At least half a second has to be left. */
     fun choose(next: ClosedFloatingPointRange<Float>) {

@@ -159,7 +159,11 @@ class Studio(private val app: Application, private val core: Core) {
             return@withLock
         }
         drafts[chat] = now
-        if (!now.waiting) return@withLock
+        // The mark belongs to a recording: left by one that has gone with its chat, it would fall on the next one.
+        if (!now.waiting) {
+            if (take?.chat != chat) once -= chat
+            return@withLock
+        }
         // After a start only the database knows.
         val mark = once.getOrPut(chat) { now.once }
         if (mark != now.once) guarded(s) { withContext(Dispatchers.IO) { s.markOnce(chat, mark) } }
@@ -173,7 +177,7 @@ class Studio(private val app: Application, private val core: Core) {
             !fine && t.then != After.Send -> After.Drop.also { if (here) say(if (t is Filmer) R.string.no_camera else R.string.no_mic) }
             t.ms < SHORTEST_MS -> After.Drop.also { if (here && t.then != it) say(R.string.record_short) }
             // Not everything has been written: the person has to see it before it goes.
-            t.broken && t.then == After.Send -> After.Keep
+            t.broken && t.then == After.Send -> After.Keep.also { if (here) say(R.string.record_broken) }
             else -> t.then
         }
         if (t.full && here) say(R.string.record_cut)
@@ -265,6 +269,8 @@ class Studio(private val app: Application, private val core: Core) {
     fun face(sketch: Sketch?, lost: () -> Unit = {}) = make(OURS, R.string.making, lost = lost, turn = easel, face = true) { s, making ->
         val file = sketch?.let { withContext(Dispatchers.Default) { jpeg(it.render()) } }
         making.post { s.setPhoto(file) }
+        // By now it may be another profile's turn.
+        if (core.session.value !== s) return@make
         core.forgetAll()
         // The former one is looked at no longer.
         core.pages.removeAll { it is Page.Portrait && it.of == OURS }

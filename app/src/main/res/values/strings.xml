@@ -234,6 +234,8 @@
     <string name="read_only">Only the owner of the channel can write here</string>
     <string name="reception">Receiving messages</string>
     <string name="record_cut">The recording has stopped: messages cannot be longer</string>
+    <string name="record_broken">The end of the recording could not be saved</string>
+    <string name="photos_open">Send or close the photos that are already open first</string>
     <string name="record_short">The recording is too short</string>
     <string name="remove">Remove</string>
     <string name="remove_about">This person will not get new messages, but keeps those already received.</string>

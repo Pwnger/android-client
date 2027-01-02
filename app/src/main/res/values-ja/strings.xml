@@ -232,6 +232,8 @@
     <string name="read_only">ここに投稿できるのはチャンネルのオーナーだけです</string>
     <string name="reception">メッセージの受信</string>
     <string name="record_cut">メッセージの長さが上限に達したため、録音・録画を停止しました</string>
+    <string name="record_broken">録音・録画の最後の部分を保存できませんでした</string>
+    <string name="photos_open">先に、開いている写真を送信するか閉じてください</string>
     <string name="record_short">録音が短すぎます</string>
     <string name="remove">削除</string>
     <string name="remove_about">この人には新しいメッセージが届かなくなります。すでに届いたメッセージは相手の手元に残ります。</string>

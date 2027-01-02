@@ -71,6 +71,7 @@ import uniffi.msgr.Invitation
 import uniffi.msgr.Letter
 import uniffi.msgr.Listed
 import uniffi.msgr.Listener
+import uniffi.msgr.Network
 import uniffi.msgr.Own
 import uniffi.msgr.Picture
 import uniffi.msgr.Session
@@ -115,6 +116,12 @@ class App : Application() {
 
 val Context.core get() = (applicationContext as App).core
 
+/** How large a picture is asked for, in points of its longer side: as it is, in a chat, or as a face in a list. */
+const val ENTIRE = 0
+const val CHATTED = 1024
+const val LISTED = 256
+private val sides = listOf(ENTIRE, CHATTED, LISTED)
+
 /** A conversation in the common list. */
 sealed interface Talk {
     val id: Long
@@ -128,6 +135,9 @@ sealed interface Talk {
 
     /** Hidden behind a password that has already been typed: otherwise it would not be in the list. */
     val hidden: Boolean
+
+    /** Our own channel: whatever is in it, we have written. */
+    val ours: Boolean get() = false
 
     data class Person(val contact: Contact, override val last: Letter?, override val news: Letter? = null) : Talk {
         override val id get() = contact.id
@@ -146,6 +156,7 @@ sealed interface Talk {
     }
 
     data class Feed(val channel: uniffi.msgr.Channel, override val last: Letter?, override val news: Letter? = null) : Talk {
+        override val ours get() = channel.mine
         override val id get() = channel.id
         override val name get() = channel.name
         override val unread get() = channel.unread
@@ -392,9 +403,9 @@ class Core(private val app: Application) {
     /** The last reading of the chats failed, or something was taken out of it: the next one reads all of them. */
     private var missed = false
 
-    /** The photos in memory, 48 MB at most, by the file and whether it is a small one. */
-    private val pictures = object : LruCache<Pair<Long, Boolean>, ImageBitmap>(48 shl 20) {
-        override fun sizeOf(key: Pair<Long, Boolean>, value: ImageBitmap) = value.width * value.height * 4
+    /** The photos in memory, 48 MB at most, by the file and how large they are. */
+    private val pictures = object : LruCache<Pair<Long, Int>, ImageBitmap>(48 shl 20) {
+        override fun sizeOf(key: Pair<Long, Int>, value: ImageBitmap) = value.width * value.height * 4
     }
 
     fun say(text: String) {
@@ -462,7 +473,9 @@ class Core(private val app: Application) {
         try {
             if (words == null) fresh = new.words(password)
         } catch (e: Exception) {
+            // Held, it would keep the database from being opened again.
             new.lock()
+            new.close()
             throw e
         }
         // The identity is there by now, and the profile can be filled in later too.
@@ -856,6 +869,12 @@ class Core(private val app: Application) {
     /** The chat and the list that is being written for it, as long as its page is open: [lock] writes the last letters. */
     var listing: Pair<Long, () -> Listed?>? = null
 
+    /** Network settings that their open page has not written yet: a lock takes the page away without another chance. */
+    var unsaved: (() -> Network?)? = null
+
+    /** The field of the open chat, read by the lock: its last letter may not have been noticed yet. */
+    var editor: Pair<Long, () -> Words>? = null
+
     /** A letter that is just being sent: [gone] says that it is in the database. */
     private class Flight(val text: Words) {
         @Volatile
@@ -895,6 +914,8 @@ class Core(private val app: Application) {
     /** Something shared from another program: the chat may still be sliding out of the screen with the former text. */
     fun giveDraft(chat: Long, text: Words) {
         keepDraft(chat, text)
+        // What is in the field until the page reads this one is older.
+        if (editor?.first == chat) editor = null
         given++
     }
 
@@ -1144,7 +1165,7 @@ class Core(private val app: Application) {
     }
 
     /** The first frame of a video. */
-    suspend fun frame(blob: Long): ImageBitmap? = pictures[blob to true] ?: kept(blob to true) {
+    suspend fun frame(blob: Long): ImageBitmap? = pictures[blob to CHATTED] ?: kept(blob to CHATTED) {
         film { s ->
             MediaMetadataRetriever().use {
                 it.setDataSource(BlobMedia(s, blob))
@@ -1154,9 +1175,10 @@ class Core(private val app: Application) {
     }
 
     /** How many times something has been taken out of the store of pictures: what was being read then may be gone by now. */
-    private var emptied = 0
+    var emptied = 0
+        private set
 
-    private suspend fun kept(place: Pair<Long, Boolean>, read: suspend () -> ImageBitmap?): ImageBitmap? {
+    private suspend fun kept(place: Pair<Long, Int>, read: suspend () -> ImageBitmap?): ImageBitmap? {
         val before = emptied
         return read()?.also { if (before == emptied) pictures.put(place, it) }
     }
@@ -1165,19 +1187,19 @@ class Core(private val app: Application) {
 
     suspend fun clip(video: Uri): Clip? = film { clip { it.setDataSource(app, video.theirs()) } }
 
-    /** A [small] one is enough for a chat: whole, three photos would fill the store. */
-    suspend fun picture(blob: Long, small: Boolean): ImageBitmap? =
-        (if (small) ready(blob) else pictures[blob to false]) ?: kept(blob to small) { ask { bitmap(if (small) it.smallPhoto(blob, 1024) else it.photo(blob)).asImageBitmap() } }
+    /** Its longer [side] is about that, or it is [ENTIRE]: three whole photos would fill the store, and a list may show hundreds of faces. */
+    suspend fun picture(blob: Long, side: Int): ImageBitmap? =
+        ready(blob, side) ?: kept(blob to side) { ask { bitmap(if (side == ENTIRE) it.photo(blob) else it.smallPhoto(blob, side)).asImageBitmap() } }
 
-    /** What is at hand without waiting. */
-    fun ready(blob: Long): ImageBitmap? = pictures[blob to false] ?: pictures[blob to true]
+    /** What is at hand without waiting, and not smaller than that. */
+    fun ready(blob: Long, side: Int): ImageBitmap? = sides.takeWhile { it != side }.plus(side).firstNotNullOfOrNull { pictures[blob to it] }
 
     /** How many times a set of stickers was added or removed. */
     var sets by mutableIntStateOf(0)
 
-    /** The first look at a sticker that has been checked. Another database has other files under the same numbers. */
-    fun keep(from: Session?, blob: Long, still: ImageBitmap) {
-        if (from != null && session.value === from) pictures.put(blob to true, still)
+    /** The first look at a sticker that has been checked, if nothing has been taken out [since] its opening began. */
+    fun keep(since: Int, blob: Long, still: ImageBitmap) {
+        if (since == emptied) pictures.put(blob to CHATTED, still)
     }
 
     private fun faces(all: List<Talk>) = all.mapNotNull { (it as? Talk.Person)?.contact?.photo }.toSet()
@@ -1185,7 +1207,7 @@ class Core(private val app: Application) {
     /** The letter has disappeared: its photo does not stay in memory. */
     fun forget(blob: Long) {
         emptied++
-        for (small in listOf(true, false)) pictures.remove(blob to small)
+        for (side in sides) pictures.remove(blob to side)
     }
 
     /** Something is hidden or deleted. Which pictures were its own nobody has noted: those still needed are read again. */
@@ -1316,11 +1338,15 @@ class Core(private val app: Application) {
         // What still waits to be told is about these chats. The next ones may be those of the duress password.
         say("")
         endViewing()
+        editor?.let { (chat, read) -> pending[chat] = read() }
+        editor = null
         val drafts = pending.toMap()
         val sent = flying.toMap()
         flying.clear()
         val list = listing?.let { (chat, read) -> chat to read() }
         listing = null
+        val net = unsaved?.invoke()
+        unsaved = null
         val once = studio.once.toMap()
         val closing = studio.close()
         pending.clear()
@@ -1337,7 +1363,7 @@ class Core(private val app: Application) {
         status.value = null
         gathering.value = null
         cut(1)
-        pictures.evictAll()
+        forgetAll()
         app.hushLetters()
         // What the app put on the clipboard is an invitation or a piece of a conversation. Whose content is there now cannot
         // be learned from the background, so someone else's may be lost too: better than leaving ours.
@@ -1357,6 +1383,7 @@ class Core(private val app: Application) {
             list?.let { (chat, points) -> quietly { old.keepList(chat, points) } }
             // Set a moment ago, the mark may not have been written yet. Without a recording it is of no effect.
             for ((chat, mark) in once) quietly { old.markOnce(chat, mark) }
+            net?.let { quietly { old.setNetwork(it) } }
             old.lock()
             old.close()
         }

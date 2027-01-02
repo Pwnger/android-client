@@ -326,8 +326,11 @@ fun StartPage(profile: Int) {
             wipe()
             scope.launch {
                 core.destroy()
-                // It may have been too quick for the page to notice.
-                if (!core.exists) way = Way.Create
+                // It may have been too quick for the page to notice. What was typed for the former one meanwhile goes too.
+                if (!core.exists) {
+                    wipe()
+                    way = Way.Create
+                }
             }
         }
     }

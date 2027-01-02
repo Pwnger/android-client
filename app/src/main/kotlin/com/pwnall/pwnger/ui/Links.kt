@@ -168,7 +168,11 @@ fun OpenPage(page: Page) {
         seen = code.takeIf { live }
     }
     if (page == Page.Open) LaunchedEffect(core.arrived) {
-        core.arrived?.let(::put)
+        core.arrived?.let {
+            // The name was for another person.
+            if (it != link) name = ""
+            put(it)
+        }
         core.arrived = null
     }
     // Android gives the clipboard only to the window in use. We do not offer people their own invitation.
@@ -192,10 +196,12 @@ fun OpenPage(page: Page) {
         Appear(!channel) { Field(name, stringResource(R.string.contact_name)) { name = it } }
         Appear(known && !channel && name.isBlank()) { Note(stringResource(R.string.name_later)) }
         Main(stringResource(R.string.accept), enabled = link.isNotBlank(), busy = work.busy) {
+            // As it is now: another link may come meanwhile.
             val (sent, veils) = link to core.veils
+            val (called, live) = name to (link == seen)
             work.run {
                 core.ask { s ->
-                    val id = if (channel) s.follow(sent) else s.join(sent, name, sent == seen)
+                    val id = if (channel) s.follow(sent) else s.join(sent, called, live)
                     // An old link may lead to a chat that is hidden now: there is nothing to show, and that is not told.
                     listOf(id).filter { s.contacts().any { c -> c.id == id } || s.channels().any { c -> c.id == id } }
                     // Nor if it was hidden again meanwhile. Another link or a tap on a notification may have come first.
@@ -226,7 +232,7 @@ fun NewChannelPage() {
     val core = core
     val work = rememberWork()
     var name by remember { mutableStateOf("") }
-    val direct by produceState(true) { value = core.ask { it.network().direct } ?: true }
+    val direct by produceState(true) { value = core.ask(core.lane) { it.network().direct } ?: true }
     Sheet(stringResource(R.string.new_channel), stringResource(R.string.channel_about)) {
         Warning(if (direct) null else stringResource(R.string.channel_service))
         Field(name, stringResource(R.string.title)) { name = it }

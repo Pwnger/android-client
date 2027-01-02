@@ -82,8 +82,10 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pwnall.pwnger.After
+import com.pwnall.pwnger.CHATTED
 import com.pwnall.pwnger.Cinema
 import com.pwnall.pwnger.Clip
+import com.pwnall.pwnger.ENTIRE
 import com.pwnall.pwnger.OURS
 import com.pwnall.pwnger.Player
 import com.pwnall.pwnger.Quality
@@ -114,12 +116,12 @@ private fun Modifier.frame(width: Int, height: Int): Modifier {
 
 /** Shows a photo. `Result.failure` means the file is damaged, `null` that it is still being decoded. */
 @Composable
-fun picture(blob: Long, small: Boolean = false): Result<ImageBitmap>? {
+fun picture(blob: Long, side: Int = ENTIRE): Result<ImageBitmap>? {
     val core = core
     // With another key alone the state would go on showing the photo before this one.
     return key(blob) {
-        produceState(remember { core.ready(blob)?.let { Result.success(it) } }) {
-            value = core.picture(blob, small)?.let { Result.success(it) } ?: Result.failure(IOException())
+        produceState(remember { core.ready(blob, side)?.let { Result.success(it) } }) {
+            value = core.picture(blob, side)?.let { Result.success(it) } ?: Result.failure(IOException())
         }.value
     }
 }
@@ -127,7 +129,7 @@ fun picture(blob: Long, small: Boolean = false): Result<ImageBitmap>? {
 @Composable
 fun Photo(m: Letter, photo: Content.Photo, chat: Long, hold: () -> Unit) {
     val core = core
-    val ready = if (photo.ready) picture(photo.blob, true) else null
+    val ready = if (photo.ready) picture(photo.blob, CHATTED) else null
     // A blurred one is opened by a tap: nobody makes it out over a shoulder.
     var clear by rememberSaveable { mutableStateOf(!core.settings.blur) }
     Box(Modifier.frame(photo.width, photo.height), Alignment.Center) {
@@ -239,8 +241,10 @@ fun Voice(m: Letter, voice: Content.Voice, chat: Long, player: Player) {
         MorphButton(on, label, R.drawable.ic_play_arrow, R.drawable.ic_stop, 44) {
             // It would be heard in the recording that goes on below: the first tap ends that, and it waits by the field.
             core.studio.take?.takeIf { it.on }?.let { return@MorphButton it.end(After.Keep) }
+            // By now another one may sound: what is drawn here is a moment old.
+            if (player.playing == voice.blob) return@MorphButton player.stop()
             player.letter = m.seq
-            if (on) player.stop() else player.play(voice.blob) { core.ask { it.voice(voice.blob) } }
+            player.play(voice.blob) { core.ask { it.voice(voice.blob) } }
         }
         Column {
             Waves(bars, { if (on) player.progress else 0f }, Modifier.size(170.dp, 30.dp))
@@ -300,12 +304,8 @@ fun Moving(m: Letter, chat: Long, size: Long, modifier: Modifier = Modifier, bar
         Box(Modifier.size(48.dp), Alignment.Center) {
             if (!m.held || percent > 0) CircularWavyProgressIndicator({ part }, Modifier.matchParentSize())
             Tap(icon, stringResource(label)) {
-                core.tell {
-                    if (m.outgoing) {
-                        it.cancelSending(chat, m.seq)
-                        core.forgetAll()
-                    } else it.hold(chat, m.seq, !m.held)
-                }
+                if (m.outgoing) core.scope.launch { if (core.ask { it.cancelSending(chat, m.seq) } != null) core.forgetAll() }
+                else core.tell { it.hold(chat, m.seq, !m.held) }
             }
         }
         if (bare) return@Row
@@ -340,7 +340,7 @@ fun Thumb(scene: Content, modifier: Modifier) {
     DisposableEffect(blob) { onDispose { core.forget(blob) } }
     val shape = modifier.clip(if (scene is Content.Circle) CircleShape else RoundedCornerShape(10.dp))
     if (scene !is Content.Photo) return Still(blob, core.settings.blur, spoken, shape)
-    val photo = picture(blob, true)?.getOrNull()
+    val photo = picture(blob, CHATTED)?.getOrNull()
     val shown = remember(photo, core.settings.blur) { if (photo != null && core.settings.blur) blurred(photo.asAndroidBitmap()).asImageBitmap() else photo }
     Crossfade(shown, shape.semantics { contentDescription = spoken }, label = "thumb") {
         if (it != null) Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerHighest))
@@ -365,7 +365,7 @@ fun Circle(m: Letter, circle: Content.Circle, chat: Long, cinema: Cinema, player
                 core.studio.take?.takeIf { it.on }?.let { return@combinedClickable it.end(After.Keep) }
                 player.stop()
                 player.letter = m.seq
-                if (here) cinema.toggle() else cinema.open(uri)
+                if (cinema.now == uri && !cinema.broken) cinema.toggle() else cinema.open(uri)
             })
             if (m.percent != null) Over { Moving(m, chat, circle.size) }
             else if (!here || !cinema.playing) Glyph(R.drawable.ic_play_arrow, Modifier.background(Color.Black.copy(alpha = 0.45f), CircleShape).padding(12.dp).size(28.dp), tint = Color.White)

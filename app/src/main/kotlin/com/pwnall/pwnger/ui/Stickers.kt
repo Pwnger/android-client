@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
+import com.pwnall.pwnger.CHATTED
 import com.pwnall.pwnger.R
 import com.pwnall.pwnger.blurred
 import com.pwnall.pwnger.core
@@ -73,13 +74,13 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.withContext
 import uniffi.msgr.Content
 import uniffi.msgr.Letter
+import uniffi.msgr.Moving as Reel
 import uniffi.msgr.Picture
 import uniffi.msgr.StickerAbout
 import uniffi.msgr.StickerFit
 import uniffi.msgr.StickerPlace
 import uniffi.msgr.ourSticker
 import uniffi.msgr.stickerName
-import uniffi.msgr.Moving as Reel
 
 /** The longer side in a chat and in the panel. */
 private val SIDE = 176.dp
@@ -178,7 +179,7 @@ internal fun Sticker(id: Any, size: DpSize, play: Play, modifier: Modifier = Mod
 
 /** A sticker is the whole letter. One of the program is only looked at. A picture can be kept for oneself. */
 @Composable
-fun Stuck(m: Letter, chat: Long, hold: () -> Unit) {
+fun Stuck(m: Letter, chat: Long, own: Boolean, hold: () -> Unit) {
     val core = core
     when (val body = m.content) {
         is Content.Sticker -> {
@@ -194,12 +195,12 @@ fun Stuck(m: Letter, chat: Long, hold: () -> Unit) {
             val size = room(body.width, body.height)
             if (!body.ready) return Box(Modifier.size(size), Alignment.Center) { Moving(m, chat, 0) }
             // A picture from somebody may show anything. What one sends oneself is known.
-            var clear by remember(m.seq) { mutableStateOf(m.outgoing || !core.settings.blur) }
+            var clear by remember(m.seq) { mutableStateOf(own || !core.settings.blur) }
             val play = remember(m.seq) { Play(if (clear && body.ms > 0) ROUNDS else 0) }
             var asking by remember(m.seq) { mutableStateOf(false) }
             val scope = rememberCoroutineScope()
             // One's own is only looked at. Drawn over nothing: a ripple would show the corners of the square.
-            val touched = if (m.outgoing) Modifier else Modifier.combinedClickable(
+            val touched = if (own) Modifier else Modifier.combinedClickable(
                 null, null, onClickLabel = stringResource(if (clear) R.string.pack_add else R.string.open),
                 onLongClickLabel = stringResource(R.string.actions), onLongClick = hold,
             ) {
@@ -218,12 +219,15 @@ fun Stuck(m: Letter, chat: Long, hold: () -> Unit) {
                     core.say(words.getString(R.string.sticker_added))
                 }
             }
-            val from = remember { core.session.value }
+            var since = -1
             Box(contentAlignment = Alignment.Center) {
                 Sticker(
                     body.blob, size, play, Modifier.semantics { contentDescription = spoken }.then(touched),
-                    core.ready(body.blob), !clear, { core.keep(from, body.blob, it) },
-                ) { core.ask { it.openSticker(chat, m.seq) } }
+                    core.ready(body.blob, CHATTED), !clear, { core.keep(since, body.blob, it) },
+                ) {
+                    since = core.emptied
+                    core.ask { it.openSticker(chat, m.seq) }
+                }
                 if (m.percent != null) Moving(m, chat, 0, bare = true)
             }
         }

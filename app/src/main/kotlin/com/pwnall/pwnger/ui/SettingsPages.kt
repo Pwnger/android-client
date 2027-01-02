@@ -159,7 +159,14 @@ fun NetworkPage() {
         }
     }
     // The button is below the edge of the screen, so leaving the page keeps the changes too.
-    DisposableEffect(Unit) { onDispose { if (net != kept) save() } }
+    DisposableEffect(Unit) {
+        val left = { net.takeIf { it != kept && core.session.value === own } }
+        core.unsaved = left
+        onDispose {
+            if (net != kept) save()
+            if (core.unsaved === left) core.unsaved = null
+        }
+    }
     val now = net
     // Made anew while the camera was open, the page may not have read the settings yet.
     var found by remember { mutableStateOf<Pair<String, Int>?>(null) }

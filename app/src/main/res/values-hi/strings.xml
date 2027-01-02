@@ -232,6 +232,8 @@
     <string name="read_only">यहाँ सिर्फ़ चैनल का मालिक लिख सकता है</string>
     <string name="reception">मैसेज पाना</string>
     <string name="record_cut">रिकॉर्डिंग रुक गई है। मैसेज इससे लंबा नहीं हो सकता</string>
+    <string name="record_broken">रिकॉर्डिंग का आखिरी हिस्सा सेव नहीं हो पाया</string>
+    <string name="photos_open">पहले वे फ़ोटो भेजें या बंद करें जो पहले से खुली हैं</string>
     <string name="record_short">रिकॉर्डिंग बहुत छोटी है</string>
     <string name="remove">हटाएँ</string>
     <string name="remove_about">इस व्यक्ति को नए मैसेज नहीं मिलेंगे। पहले से मिले मैसेज इनके पास रहेंगे।</string>

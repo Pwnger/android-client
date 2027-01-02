@@ -232,6 +232,8 @@
     <string name="read_only">只有频道所有者可以在这里发帖</string>
     <string name="reception">接收消息</string>
     <string name="record_cut">录制已停止，消息已达到最长时限</string>
+    <string name="record_broken">录制内容的结尾未能保存</string>
+    <string name="photos_open">请先发送或关闭已打开的照片</string>
     <string name="record_short">录音太短</string>
     <string name="remove">移除</string>
     <string name="remove_about">对方将不再收到新消息，但已收到的消息仍会保留。</string>

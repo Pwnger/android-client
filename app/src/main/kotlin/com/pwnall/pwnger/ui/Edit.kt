@@ -16,15 +16,19 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.systemGestureExclusion
-import androidx.compose.material3.IconToggleButton
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -51,6 +55,7 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -60,17 +65,17 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.unit.dp
+import com.pwnall.pwnger.Line
+import com.pwnall.pwnger.OURS
+import com.pwnall.pwnger.R
+import com.pwnall.pwnger.Sketch
+import com.pwnall.pwnger.foreign
+import com.pwnall.pwnger.shade
 import java.io.IOException
 import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import com.pwnall.pwnger.Line
-import com.pwnall.pwnger.OURS
-import com.pwnall.pwnger.R
-import com.pwnall.pwnger.foreign
-import com.pwnall.pwnger.Sketch
-import com.pwnall.pwnger.shade
 
 private enum class Tool { Look, Crop, Draw }
 
@@ -137,8 +142,13 @@ private fun Editor(page: Page.Edit, sketch: Sketch) {
             Choice(R.drawable.ic_crop, stringResource(R.string.crop), tool == Tool.Crop) { choose(Tool.Crop) }
             Choice(R.drawable.ic_draw, stringResource(R.string.draw), tool == Tool.Draw) { choose(Tool.Draw) }
         }
-        Box(Modifier.weight(1f).fillMaxWidth().padding(24.dp).graphicsLayer { rotationZ = spin.value }, Alignment.Center) { Board(sketch, tool, pen) }
-        AnimatedVisibility(tool == Tool.Draw) { Paints(pen) }
+        // On its side a phone has no room for the paints below the photo.
+        val wide = LocalWindowInfo.current.containerSize.run { width > height }
+        Row(Modifier.weight(1f)) {
+            Box(Modifier.weight(1f).fillMaxHeight().padding(24.dp).graphicsLayer { rotationZ = spin.value }, Alignment.Center) { Board(sketch, tool, pen) }
+            AnimatedVisibility(wide && tool == Tool.Draw) { Paints(pen, Modifier.width(280.dp).verticalScroll(rememberScrollState())) }
+        }
+        AnimatedVisibility(!wide && tool == Tool.Draw) { Paints(pen, Modifier.fillMaxWidth()) }
         Row(Modifier.fillMaxWidth().padding(16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             if (remember { core.mayVanish(page.chat) }) OnceMark(page.once, R.string.once_about) { page.once = it }
             Spacer(Modifier.weight(1f))
@@ -231,7 +241,7 @@ private fun Frame(sketch: Sketch) {
 
 /** The colour and the thickness of the line, with a dot that shows both. */
 @Composable
-private fun Paints(pen: Pen) = Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+private fun Paints(pen: Pen, modifier: Modifier) = Row(modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
     Canvas(Modifier.size(48.dp)) {
         drawCircle(Color.White.copy(alpha = 0.25f))
         drawCircle(pen.color, size.minDimension * (0.06f + pen.width * 0.4f))

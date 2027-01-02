@@ -1,6 +1,5 @@
 package com.pwnall.pwnger.ui
 
-import android.view.accessibility.AccessibilityManager
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -208,9 +207,9 @@ private fun BoxScope.Tales(page: Page.Tale, talk: Talk.Person, tales: List<Story
     val visible by core.visible.collectAsStateWithLifecycle()
     // Something of the system may lie on top, and the app is still visible then.
     val here = visible && LocalWindowInfo.current.isWindowFocused && core.pages.last() == page
-    // The words belong to the story they were typed under.
-    val texts = remember { mutableMapOf<String, TextFieldState>() }
-    val text = texts.getOrPut(tale.key) { TextFieldState() }
+    // The words belong to the story they were typed under, and so does their way: whoever turns the page and comes back sends them once.
+    val texts = remember { mutableMapOf<String, Pair<TextFieldState, Work>>() }
+    val (text, sends) = texts.getOrPut(tale.key) { TextFieldState() to Work(core.scope) }
     // Not the focus: it stays in the field when the keyboard is closed.
     val typing by rememberUpdatedState(WindowInsets.isImeVisible)
     var held by remember { mutableStateOf(false) }
@@ -219,8 +218,7 @@ private fun BoxScope.Tales(page: Page.Tale, talk: Talk.Person, tales: List<Story
     var ms by remember(tale.key) { mutableLongStateOf(0) }
     val still = held || typing || !here || text.text.isNotEmpty()
     // Whoever listens to a screen reader turns the pages alone.
-    val context = LocalContext.current
-    val alone = remember { context.getSystemService(AccessibilityManager::class.java).isTouchExplorationEnabled }
+    val alone by rememberUpdatedState(aloud())
     val content = tale.content
     val photo = content is Content.Photo
     // The list may change under a gesture or a timer that has begun.
@@ -232,7 +230,7 @@ private fun BoxScope.Tales(page: Page.Tale, talk: Talk.Person, tales: List<Story
     val state = if (refused && tale.state == Loading.No) Loading.Failed else tale.state
     LaunchedEffect(tale.key) { if (tale.state == Loading.No) refused = core.ask { it.openStory(page.contact, tale.id); true } == null }
     LaunchedEffect(tale.key, drawn && here) { if (drawn && here && !tale.seen) core.tell { it.watchStory(page.contact, tale.id) } }
-    LaunchedEffect(tale.key, drawn, still) {
+    LaunchedEffect(tale.key, drawn, still, alone) {
         if (!photo || !drawn || still || alone) return@LaunchedEffect
         // By the clock, not by an animation: with animations turned off in the system it would be over at once.
         while (ms < PHOTO_MS) {
@@ -314,21 +312,23 @@ private fun BoxScope.Tales(page: Page.Tale, talk: Talk.Person, tales: List<Story
         }
     }
     // A reaction pressed while one story gives way to the next must not go to the next.
-    key(tale.key) { Replies(page.contact, tale, text, Modifier.align(Alignment.BottomCenter)) }
+    key(tale.key) { Replies(page.contact, tale, text, sends, Modifier.align(Alignment.BottomCenter)) }
 }
 
 /** The answers go to the chat with the author. */
 @Composable
-private fun Replies(contact: Long, tale: Story, text: TextFieldState, modifier: Modifier) {
+private fun Replies(contact: Long, tale: Story, text: TextFieldState, work: Work, modifier: Modifier) {
     val core = core
     val focus = LocalFocusManager.current
     val sent = stringResource(R.string.story_sent)
-    val work = remember { Work(core.scope) }
+    // Another story may be here by the time it has gone.
+    var here by remember { mutableStateOf(true) }
+    DisposableEffect(Unit) { onDispose { here = false } }
     val usual = remember { usualReactions().take(6) }
     fun answer(words: Words, smile: Boolean) = work.run {
         core.ask { it.answerStory(contact, tale.id, words, smile) } ?: return@run
         if (!smile) text.sent(words)
-        focus.clearFocus()
+        if (here) focus.clearFocus()
         core.say(sent)
     }
     Column(modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.35f)).systemBarsPadding().imePadding().padding(12.dp), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
@@ -410,7 +410,7 @@ fun OwnPage() {
             val count = readers?.let { pluralStringResource(R.plurals.story_readers, it, it) }.orEmpty()
             Line(stringResource(R.string.audience), count, R.drawable.ic_visibility, { core.go(Page.Audience) })
         }
-        for (making in core.studio.makings) if (making.chat == OURS && !making.face) Preparing(making)
+        for (making in core.studio.makings) if (making.chat == OURS && !making.face) androidx.compose.runtime.key(making) { Preparing(making) }
         if (own.isNotEmpty()) Text(stringResource(R.string.own_stories), Modifier.padding(start = 12.dp), MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall)
         for (story in own.asReversed()) androidx.compose.runtime.key(story.seq) { Published(story) }
     }

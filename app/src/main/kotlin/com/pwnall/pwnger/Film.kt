@@ -208,13 +208,19 @@ private class Easel {
     private val program = GlProgram(VERTEX, FRAGMENT).apply { setBufferAttribute("aAt", GlUtil.getNormalizedCoordinateBounds(), GlUtil.HOMOGENEOUS_COORDINATE_VECTOR_SIZE) }
 
     fun canvas(surface: Surface): EGLSurface = GlUtil.createEglSurface(display, surface, C.COLOR_TRANSFER_SDR, false).also {
-        GlUtil.focusEglSurface(display, context, it, 1, 1)
+        try {
+            GlUtil.focusEglSurface(display, context, it, 1, 1)
+        } catch (e: GlUtil.GlException) {
+            GlUtil.destroyEglSurface(display, it)
+            throw e
+        }
         // A slow screen must not hold back the recording.
         EGL14.eglSwapInterval(display, 0)
     }
 
-    fun drop(canvas: EGLSurface) {
+    fun drop(canvas: EGLSurface) = try {
         GlUtil.focusEglSurface(display, context, rest, 1, 1)
+    } finally {
         GlUtil.destroyEglSurface(display, canvas)
     }
 
@@ -364,7 +370,8 @@ class Filmer(private val context: Context, session: Session, chat: Long, private
                 val surface = Surface(eye.frames)
                 request.provideSurface(surface, { if (!brush.post(it)) it.run() }) {
                     surface.release()
-                    if (eyes[front] === eye) {
+                    // Called from another thread, it comes after the end: the brush closes them all by itself.
+                    if (brush.looper.isCurrentThread && eyes[front] === eye) {
                         eyes.remove(front)
                         eye.close()
                     }
@@ -458,7 +465,13 @@ class Filmer(private val context: Context, session: Session, chat: Long, private
                 setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
                 setInteger(MediaFormat.KEY_BIT_RATE, 64_000)
             }, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-            brush.post { guard { easel = Easel().also { film = it.canvas(canvas) } } }
+            brush.post {
+                guard {
+                    // First the easel: if the canvas fails, it still has to be put away.
+                    val new = Easel().also { easel = it }
+                    film = new.canvas(canvas)
+                }
+            }
             watch = listening.onSilenced(::stop)
             listening.startRecording()
             picture.start()

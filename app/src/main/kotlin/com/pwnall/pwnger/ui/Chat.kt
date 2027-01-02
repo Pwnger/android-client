@@ -523,6 +523,8 @@ private fun Letters(talk: Talk, player: Player, cinema: Cinema, desk: Desk, cove
     LaunchedEffect(rows, visible, standing, aiming, gap, near) {
         // By the letters that have been laid out: the list already knows of a new one before it has made room for it.
         val places = rows.associateBy { it.letter.seq }
+        dates.keys.retainAll(places.keys)
+        smiles.keys.retainAll(places.keys)
         fun LazyListLayoutInfo.seen(row: LazyListItemInfo): Boolean {
             val item = places[row.key]
             val above = (if (item?.first == false) near else gap) + (dates[row.key].takeIf { _ -> item?.day != null } ?: 0)
@@ -570,7 +572,7 @@ private fun Letters(talk: Talk, player: Player, cinema: Cinema, desk: Desk, cove
         snapshotFlow { list.isScrollInProgress }.first { !it }
         // More than a screen into a long letter is not its end either.
         val deep = list.firstVisibleItemScrollOffset > list.layoutInfo.viewportSize.height
-        if (lines.isNotEmpty() && lines.follows(end, if (deep) Int.MAX_VALUE else list.firstVisibleItemIndex)) try {
+        if (lines.isNotEmpty() && lines.follows(end, if (deep) Int.MAX_VALUE else list.firstVisibleItemIndex, talk.ours)) try {
             list.animateScrollToItem(0)
         } catch (_: CancellationException) {
             // By the next letter, which counts from the same place, or by the person, who stays where they want to be.
@@ -649,11 +651,11 @@ internal fun List<Long>.place(seq: Long, near: Boolean): Int {
     return if (exact < 0 && near) indexOfFirst { it < seq } else exact
 }
 
-/** Whether a list with row [first] at its lower edge goes down. [end] was the newest letter when it stood there, -1 in an empty chat. */
-internal fun List<Item>.follows(end: Long, first: Int): Boolean {
+/** Whether a list with row [first] at its lower edge goes down. [end] was the newest letter when it stood there, -1 in an empty chat. In a channel of [ours] all of them are our own. */
+internal fun List<Item>.follows(end: Long, first: Int, ours: Boolean = false): Boolean {
     // Only a new one of our own: the letters after it may have disappeared, and then it is the last one again. Whoever pins an
     // old letter goes on looking at it.
-    if (end < 0 || any { it.letter.outgoing && it.letter.seq > end && it.letter.content !is Content.Pinned }) return true
+    if (end < 0 || any { (ours || it.letter.outgoing) && it.letter.seq > end && it.letter.content !is Content.Pinned }) return true
     // Not found: so much has come meanwhile that it is not among the rows, and its place is not known.
     return first <= map { it.letter.seq }.place(end, true).coerceAtLeast(0) + 2
 }
@@ -758,7 +760,7 @@ private fun Bubble(row: Item, talk: Talk, player: Player, cinema: Cinema, desk: 
                         Foot(m, Modifier.align(Alignment.End))
                     } else Worded(m, body, desk, pick)
                 } else {
-                    Body(m, talk.id, talk.ready, player, cinema, save, pick)
+                    Body(m, talk.id, m.outgoing || talk.ours, talk.ready, player, cinema, save, pick)
                     if (body !is Content.Voice || !body.ready || m.once) Foot(m, Modifier.align(Alignment.End))
                 }
             }
@@ -922,8 +924,10 @@ private fun Palette(m: Letter, chat: Long, reacts: Boolean, pins: Boolean, reply
                         close()
                     }
                 }
-                if (text?.words?.marks?.any { it.hidden } == true && m.seq !in desk.bare) Tap(R.drawable.ic_visibility, stringResource(R.string.show_hidden)) { desk.bare += m.seq; close() }
-                val words = text?.words?.text ?: (m.content as? Content.Spot)?.point ?: (m.content as? Content.Checklist)?.list?.lines
+                val veil = text?.words?.marks?.any { it.hidden } == true && m.seq !in desk.bare
+                if (veil) Tap(R.drawable.ic_visibility, stringResource(R.string.show_hidden)) { desk.bare += m.seq; close() }
+                // What is covered is not given away by a copy either, nor by what the system shows of it.
+                val words = text?.run { if (veil) veiled else words.text } ?: (m.content as? Content.Spot)?.point ?: (m.content as? Content.Checklist)?.list?.lines
                 if (words != null) {
                     Tap(R.drawable.ic_content_copy, stringResource(R.string.copy)) {
                         // The dialog will close before the system accepts the text.
@@ -949,10 +953,7 @@ private fun Erase(m: Letter, chat: Long, close: () -> Unit) {
     val post = (talks?.find { it.id == chat } as? Talk.Feed)?.channel?.mine == true
     val about = if (post) R.string.delete_post else if (m.outgoing && m.fate != Fate.DELIVERED) R.string.delete_going else R.string.delete_here_about
     Sure(stringResource(R.string.delete_here), stringResource(about), stringResource(R.string.delete), close) {
-        core.tell {
-            it.removeLetter(chat, m.seq)
-            core.forgetAll()
-        }
+        core.scope.launch { if (core.ask { it.removeLetter(chat, m.seq) } != null) core.forgetAll() }
     }
 }
 
@@ -970,7 +971,7 @@ fun Choice(emoji: String, place: Int, mine: Boolean, pick: () -> Unit) {
 }
 
 @Composable
-private fun Body(m: Letter, chat: Long, may: Boolean, player: Player, cinema: Cinema, save: (Content) -> Unit, hold: () -> Unit) {
+private fun Body(m: Letter, chat: Long, own: Boolean, may: Boolean, player: Player, cinema: Cinema, save: (Content) -> Unit, hold: () -> Unit) {
     if (m.once) return Sealed(m, chat, hold)
     when (val body = m.content) {
         is Content.Photo -> Photo(m, body, chat, hold)
@@ -980,8 +981,8 @@ private fun Body(m: Letter, chat: Long, may: Boolean, player: Player, cinema: Ci
         is Content.File -> Document(m, body, chat, save)
         is Content.Spot -> Pin(body, hold)
         is Content.Checklist -> Points(m, body.list, chat, may, hold)
-        is Content.Sticker, is Content.OwnSticker -> Stuck(m, chat, hold)
-        is Content.Pack -> PackLetter(m, body, chat, hold)
+        is Content.Sticker, is Content.OwnSticker -> Stuck(m, chat, own, hold)
+        is Content.Pack -> PackLetter(m, body, chat, own, hold)
         is Content.Text, is Content.Place, is Content.Timer, is Content.Called, is Content.Pinned, Content.Joined, Content.Left -> {}
     }
 }
@@ -1200,7 +1201,13 @@ private fun Bottom(talk: Talk, player: Player, cinema: Cinema, desk: Desk, take:
         }
         text.put(draft)
         ready = true
-        snapshotFlow { text.words }.drop(1).collect { core.keepDraft(talk.id, it) }
+        val mine = talk.id to { text.words }
+        core.editor = mine
+        try {
+            snapshotFlow { text.words }.drop(1).collect { core.keepDraft(talk.id, it) }
+        } finally {
+            if (core.editor === mine) core.editor = null
+        }
     }
     val start = recording(talk.id)
     val sending = remember { Work(core.scope) }
@@ -1253,11 +1260,6 @@ private fun Bottom(talk: Talk, player: Player, cinema: Cinema, desk: Desk, take:
     Surface(color = MaterialTheme.colorScheme.background) { Column {
         // The keyboard takes its room first: on a phone on its side the rest has to do with what is left.
         Column(Modifier.weight(1f, false).padding(horizontal = 12.dp, vertical = 8.dp)) {
-            // Many of them must not push the field off the screen.
-            Column(Modifier.weight(1f, false).heightIn(max = 168.dp).verticalScroll(rememberScrollState())) {
-                for (making in studio.makings) if (making.chat == talk.id) key(making) { Preparing(making) }
-            }
-            if (talk.ready) Replying(talk, desk)
             val fits by produceState("" to emptyList<StickerFit>(), ready, core.sets) {
                 // No emoji is longer: there is nothing to ask about.
                 snapshotFlow { text.string.takeIf { ready && it.length <= 40 }.orEmpty() }.collectLatest { now -> value = now to (if (now.isBlank()) emptyList() else core.ask { it.matchingStickers(now) }.orEmpty()) }
@@ -1265,7 +1267,14 @@ private fun Bottom(talk: Talk, player: Player, cinema: Cinema, desk: Desk, take:
             // While the row goes away it keeps what it showed.
             var offered by remember { mutableStateOf(fits) }
             if (fits.second.isNotEmpty()) offered = fits
-            Appear(mode == Mode.Write && fits.second.isNotEmpty()) { key(offered.second) { Matching(offered.second) { stick(it, offered.first) } } }
+            // None of it must push the field off the screen: where there is little room, its end is seen and the rest can be scrolled to.
+            Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState(Int.MAX_VALUE))) {
+                Column(Modifier.heightIn(max = 168.dp).verticalScroll(rememberScrollState())) {
+                    for (making in studio.makings) if (making.chat == talk.id) key(making) { Preparing(making) }
+                }
+                if (talk.ready) Replying(talk, desk)
+                Appear(mode == Mode.Write && fits.second.isNotEmpty()) { key(offered.second) { Matching(offered.second) { stick(it, offered.first) } } }
+            }
             val slide = (slideInVertically { it / 2 } + fadeIn()) togetherWith (slideOutVertically { it / 2 } + fadeOut())
             AnimatedContent(mode.takeIf { it == Mode.Answer || it == Mode.Silent }, transitionSpec = { slide }, label = "bottom") { closed ->
                 when (closed) {

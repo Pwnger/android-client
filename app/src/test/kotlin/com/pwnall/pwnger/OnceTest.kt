@@ -45,11 +45,11 @@ class OnceTest : Stage() {
 
     /** A tap may miss a letter that is still pushing the others up, on a slow computer above all. */
     private fun open(): Viewing {
-        repeat(3) {
+        for (turn in 1..3) {
             tap("Откроется один раз")
             try {
-                screen.waitUntil(5_000) { core.viewing != null }
-                return core.viewing!!
+                screen.waitUntil(5_000) { core.pages.any { it is Page.Once } }
+                break
             } catch (_: ComposeTimeoutException) {
                 // Once more.
             }

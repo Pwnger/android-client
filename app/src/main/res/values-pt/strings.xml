@@ -232,6 +232,8 @@
     <string name="read_only">Só o proprietário do canal pode escrever aqui</string>
     <string name="reception">Recebimento de mensagens</string>
     <string name="record_cut">A gravação parou porque a mensagem atingiu a duração máxima</string>
+    <string name="record_broken">Não foi possível salvar o final da gravação</string>
+    <string name="photos_open">Primeiro envie ou feche as fotos que já estão abertas</string>
     <string name="record_short">A gravação é muito curta</string>
     <string name="remove">Remover</string>
     <string name="remove_about">Essa pessoa não receberá novas mensagens, mas continuará com as que já recebeu.</string>

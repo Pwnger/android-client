@@ -232,6 +232,8 @@
     <string name="read_only">Psát sem může jen vlastník kanálu</string>
     <string name="reception">Příjem zpráv</string>
     <string name="record_cut">Nahrávání se zastavilo. Zpráva dosáhla maximální délky</string>
+    <string name="record_broken">Konec nahrávky se nepodařilo uložit</string>
+    <string name="photos_open">Nejdřív odešlete nebo zavřete fotky, které už jsou otevřené</string>
     <string name="record_short">Nahrávka je příliš krátká</string>
     <string name="remove">Odstranit</string>
     <string name="remove_about">Tento člověk už nebude dostávat nové zprávy. Ty, které už dostal, mu zůstanou.</string>

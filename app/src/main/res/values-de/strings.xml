@@ -232,6 +232,8 @@
     <string name="read_only">Nur der Kanalinhaber kann hier schreiben</string>
     <string name="reception">Nachrichtenempfang</string>
     <string name="record_cut">Aufnahme beendet. Die maximale Nachrichtenlänge ist erreicht</string>
+    <string name="record_broken">Das Ende der Aufnahme konnte nicht gespeichert werden</string>
+    <string name="photos_open">Sende oder schließe zuerst die Fotos, die schon geöffnet sind</string>
     <string name="record_short">Die Aufnahme ist zu kurz</string>
     <string name="remove">Entfernen</string>
     <string name="remove_about">Diese Person erhält keine neuen Nachrichten mehr. Bereits empfangene Nachrichten behält sie.</string>

@@ -309,7 +309,7 @@ private fun Fading(id: Long, ours: Boolean, @StringRes why: Int = R.string.fadin
     Cards(stringResource(R.string.fading)) {
         // Another client could set a lifetime that is not in our list.
         val choices = remember(now) { (usualSpans() + now).distinct().sorted() }
-        if (ours) Choose(stringResource(R.string.fading_after), choices.map { it to name(it) }, now, R.drawable.ic_timer) { seconds -> core.tell { it.setTimer(id, seconds) } }
+        if (ours) Choose(stringResource(R.string.fading_after), choices.map { it to name(it) }, now, R.drawable.ic_timer) { seconds -> core.tell(core.lane) { it.setTimer(id, seconds) } }
         else Line(name(now), stringResource(why), R.drawable.ic_timer)
     }
     Note(stringResource(R.string.fading_about))

@@ -305,7 +305,7 @@ class AppTest : Stage() {
         val seen = friend.hears(me) { (it.content as? Content.Photo)?.ready == true }.content as Content.Photo
         assertTrue(friend.photo(seen.blob).width <= 2048)
         // Red stayed red: the core and Android use different colour orders.
-        val shown = until("we have the photo") { (core.talks.value!!.single().last!!.content as? Content.Photo)?.let { runBlocking { core.picture(it.blob, false) } } }
+        val shown = until("we have the photo") { (core.talks.value!!.single().last!!.content as? Content.Photo)?.let { runBlocking { core.picture(it.blob, ENTIRE) } } }
         val point = shown.asAndroidBitmap().getPixel(shown.width / 2, shown.height / 2)
         assertTrue("colour ${Integer.toHexString(point)}", Color.red(point) > Color.blue(point) + 60)
         see("Фото")
@@ -638,6 +638,15 @@ class AppTest : Stage() {
         see("192.0.2.9")
         back()
         until("bridges saved") { core.session.value!!.network().bridges.lines().takeIf { it.size == 3 && "192.0.2.7" in it[0] && "192.0.2.9" in it[2] } }
+        // And so does a lock while it is open.
+        tap("Мосты, ящик и страны")
+        see("192.0.2.9")
+        type("Мосты Tor", BRIDGE.replace("192.0.2.55", "192.0.2.10"))
+        core.lock()
+        type("Пароль", PASSWORD)
+        tap("Открыть")
+        until("the last bridge saved") { core.session.value?.network()?.bridges?.takeIf { "192.0.2.10" in it } }
+        tap("Связь и настройки")
         tap("Без интернета")
         gone("Эта сборка не умеет такие мосты: obfs4")
         shot("nearby-night")
