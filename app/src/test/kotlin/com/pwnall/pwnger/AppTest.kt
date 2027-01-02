@@ -194,6 +194,11 @@ class AppTest : Stage() {
         type("Пароль", "новый пароль 2")
         tap("Показать")
         see(words.substringBefore(' '))
+        // Whoever comes back is asked for the password again.
+        screen.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        screen.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        gone(words.substringBefore(' '))
+        see("Показать")
         back()
 
         tap("Выйти")

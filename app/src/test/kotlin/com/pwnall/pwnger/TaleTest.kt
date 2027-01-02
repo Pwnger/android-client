@@ -214,6 +214,9 @@ class TaleTest : Stage() {
         tap("Удалить")
         until("no list") { db.rosters().isEmpty().takeIf { it } }
         see("Увидят 0 контактов")
+        // A page of a list that is gone closes by itself.
+        core.go(Page.Roster(list.id))
+        until("closed") { Unit.takeIf { core.pages.last() !is Page.Roster } }
 
         // The question names common groups, and they may be hidden again after a while away.
         core.visit()

@@ -171,19 +171,21 @@ fun RosterPage(page: Page.Roster) {
     var name by remember { mutableStateOf("") }
     val chosen = remember { mutableStateListOf<Long>() }
     var ready by remember { mutableStateOf(page.id == null) }
-    LaunchedEffect(Unit) {
-        // After a change that is still being saved.
-        val old = core.ask(core.lane) { s -> s.rosters().find { it.id == page.id } } ?: return@LaunchedEffect
+    if (page.id != null) LaunchedEffect(Unit) {
+        // After a change that is still being saved. Not read, it must not be saved empty.
+        val all = core.ask(core.lane) { it.rosters() } ?: return@LaunchedEffect
+        val old = all.find { it.id == page.id } ?: return@LaunchedEffect core.leave(page)
         name = old.name
         chosen += old.people
         ready = true
     }
     Sheet(stringResource(if (page.id == null) R.string.new_list else R.string.change_list)) {
         if (!ready) return@Sheet
-        Field(name, stringResource(R.string.list_name)) { name = it }
+        // What is changed while it is being saved would be lost.
+        Field(name, stringResource(R.string.list_name), enabled = !work.busy) { name = it }
         val all = people(core)
         Cards(stringResource(R.string.contacts)) {
-            for (one in all) key(one.id) { Toggle(one.name, one.id in chosen) { if (!chosen.remove(one.id)) chosen += one.id } }
+            for (one in all) key(one.id) { Toggle(one.name, one.id in chosen, enabled = !work.busy) { if (!chosen.remove(one.id)) chosen += one.id } }
             if (all.isEmpty()) Line(stringResource(R.string.nobody))
         }
         Main(stringResource(R.string.save), Modifier.fillMaxWidth(), name.isNotBlank(), work.busy) {
@@ -195,7 +197,7 @@ fun RosterPage(page: Page.Roster) {
             }
         }
         page.id?.let { id ->
-            Drastic(R.string.delete_list) { close ->
+            Drastic(R.string.delete_list, !work.busy) { close ->
                 Sure(stringResource(R.string.delete_list), stringResource(R.string.delete_list_about), stringResource(R.string.delete), close) {
                     core.leave(page)
                     core.tell(core.lane) { it.dropRoster(id) }

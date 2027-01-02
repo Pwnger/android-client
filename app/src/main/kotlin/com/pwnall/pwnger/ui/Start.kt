@@ -134,7 +134,9 @@ fun StartPage(profile: Int) {
 
     /** What was typed for one way is not carried over into another, nor kept once it has done its work. */
     fun wipe() {
+        // A cloud may not even let itself be broken off: the door is free at once.
         copying?.cancel()
+        copying = null
         password.clearText()
         again.clearText()
         words = ""
@@ -152,21 +154,22 @@ fun StartPage(profile: Int) {
     }
 
     /** Before the door is shut behind the person: a cloud may be silent for ever, and whoever gives it up is free to go. */
-    suspend fun restore(): Result<Unit> {
+    suspend fun restore(before: Int): Result<Unit> {
+        val own = currentCoroutineContext().job
         val near = try {
-            copying = currentCoroutineContext().job
+            copying = own
             copy?.let { core.near(it) }
         } catch (e: IOException) {
             return Result.failure(Exception(unread, e))
         } finally {
-            copying = null
+            if (copying === own) copying = null
         }
         // Opened by a fingerprint meanwhile.
         if (core.entering || core.session.value != null) {
             near?.delete()
             return Result.success(Unit)
         }
-        return core.create(password.string, words, near).onSuccess { if (near != null) core.say(welcome) }
+        return core.create(password.string, words, near, before).onSuccess { if (near != null) core.say(welcome) }
     }
 
     fun submit() {
@@ -181,7 +184,7 @@ fun StartPage(profile: Int) {
                 val done = when (way) {
                     Way.Unlock -> core.unlock(password.string)
                     Way.Create -> core.create(password.string, null)
-                    Way.Restore -> restore()
+                    Way.Restore -> restore(before)
                 }
                 // Left meanwhile: a mistake is not told to whoever is there now.
                 if (way == Way.Unlock && done.isFailure && core.departures != before) return@launch

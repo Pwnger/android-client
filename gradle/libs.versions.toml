@@ -13,7 +13,7 @@ lifecycle = "2.11.1"
 media = "1.11.2"
 navigation3 = "1.2.2"
 roborazzi = "1.85.0"
-robolectric = "4.18.1"
+robolectric = "4.19"
 shapes = "1.1.0"
 zxing = "3.6.0"
 

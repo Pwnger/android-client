@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -157,12 +158,17 @@ fun OpenPage(page: Page) {
     var name by remember { mutableStateOf("") }
     // A code our camera took right from a screen: it verifies both at once.
     var seen by remember { mutableStateOf<String?>(null) }
-    val pick = codePicker { code, live ->
+    var typed by remember { mutableIntStateOf(0) }
+    fun put(text: String) {
+        link = text
+        typed++
+    }
+    val pick = codePicker(typed) { code, live ->
         link = code
         seen = code.takeIf { live }
     }
     if (page == Page.Open) LaunchedEffect(core.arrived) {
-        core.arrived?.let { link = it }
+        core.arrived?.let(::put)
         core.arrived = null
     }
     // Android gives the clipboard only to the window in use. We do not offer people their own invitation.
@@ -177,11 +183,11 @@ fun OpenPage(page: Page) {
             Second(stringResource(R.string.camera_or_gallery), icon = R.drawable.ic_qr_code_scanner, onClick = pick)
             Second(stringResource(R.string.paste), icon = R.drawable.ic_content_paste) {
                 val text = context.clip()
-                if (text != null && com.pwnall.pwnger.ours(text)) link = text else core.say(words.getString(R.string.nothing_to_paste))
+                if (text != null && com.pwnall.pwnger.ours(text)) put(text) else core.say(words.getString(R.string.nothing_to_paste))
             }
         }
         // The field cannot become single-line on the fly: make a new one.
-        key(known) { Field(link, stringResource(R.string.link), lines = if (known) 1 else 3, capital = KeyboardCapitalization.None) { link = it } }
+        key(known) { Field(link, stringResource(R.string.link), lines = if (known) 1 else 3, capital = KeyboardCapitalization.None, change = ::put) }
         val channel = isChannel(link)
         Appear(!channel) { Field(name, stringResource(R.string.contact_name)) { name = it } }
         Appear(known && !channel && name.isBlank()) { Note(stringResource(R.string.name_later)) }

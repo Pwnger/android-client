@@ -58,6 +58,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pwnall.pwnger.Gathering
 import com.pwnall.pwnger.Look
@@ -82,13 +83,13 @@ import java.io.IOException
 import java.text.DateFormat
 import java.time.LocalDate
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import uniffi.msgr.Link
 import uniffi.msgr.Network
 import uniffi.msgr.Trouble
 import uniffi.msgr.bridges
-import kotlinx.coroutines.isActive
 
 /** Connection: how it is now, what happened and how to start over. */
 @Composable
@@ -160,7 +161,7 @@ fun NetworkPage() {
     val now = net
     // Made anew while the camera was open, the page may not have read the settings yet.
     var code by remember { mutableStateOf<String?>(null) }
-    val pick = codePicker { read, _ -> code = read }
+    val pick = codePicker(now.takeIf { it != kept }) { read, _ -> code = read }
     LaunchedEffect(code, net == null) {
         val old = net ?: return@LaunchedEffect
         val code = code.also { code = null } ?: return@LaunchedEffect
@@ -434,7 +435,8 @@ private fun ByFinger(duress: Boolean) {
     if (!asked) return
     val password = secret()
     val work = rememberWork()
-    var wrong by remember { mutableStateOf("") }
+    // Whoever comes back is not told of a mistake that was made before.
+    var wrong by remember(core.hidden) { mutableStateOf("") }
     fun keep() = work.run {
         // Taken once: the field may be edited while it is being checked.
         val typed = password.string
@@ -542,8 +544,16 @@ fun WordsPage() {
     val screen = LocalActivity.current
     // The same page comes back at once when the system makes the window anew, for another language for instance.
     DisposableEffect(Unit) { onDispose { if (screen?.isChangingConfigurations != true) core.fresh = null } }
-    fun show() = work.run { words = core.ask(password.string) { s, now -> s.words(now) } }
     val first = remember { words != null }
+    fun show() {
+        val before = core.departures
+        work.run {
+            val all = core.ask(password.string) { s, now -> s.words(now) }
+            if (core.departures == before) words = all
+        }
+    }
+    // Asked for by password, they are not there for whoever comes back. The new ones nobody has seen yet.
+    if (!first) LifecycleStartEffect(Unit) { onStopOrDispose { words = null } }
     Sheet(stringResource(R.string.words_title), stringResource(R.string.words_about), if (first) { { Steps(4f) } } else null) {
         when (val all = words) {
             null -> {

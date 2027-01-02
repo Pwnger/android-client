@@ -26,6 +26,7 @@ import androidx.emoji2.text.MetadataRepo
 import com.pwnall.pwnger.ui.PROFILE_STEP
 import com.pwnall.pwnger.ui.Page
 import com.pwnall.pwnger.ui.about
+import com.pwnall.pwnger.ui.after
 import com.pwnall.pwnger.ui.outlives
 import com.pwnall.pwnger.ui.target
 import java.io.File
@@ -444,8 +445,8 @@ class Core(private val app: Application) {
         me = Me()
     }
 
-    /** The [copy] is a file of ours, see [near]: it goes in any case. */
-    suspend fun create(password: String, words: String?, copy: File? = null) = enter {
+    /** The [copy] is a file of ours, see [near]: it goes in any case. There were [before] departures when it was asked for. */
+    suspend fun create(password: String, words: String?, copy: File? = null, before: Int = departures) = enter(before) {
         val new = try {
             // The copy does not say which way the exchange went: it is off until the person chooses one here.
             if (words == null || copy == null) Session.create(db.path, password, words) else Session.restore(db.path, password, words, copy.path)
@@ -509,11 +510,10 @@ class Core(private val app: Application) {
         internal set
 
     /** The sign-in screen may disappear in the middle of the work, and an open database with keys must not be lost. */
-    private suspend fun enter(work: () -> Session): Result<Unit> {
+    private suspend fun enter(before: Int = departures, work: () -> Session): Result<Unit> {
         // A fingerprint and a typed password may arrive together: only the first one opens.
         if (entering || session.value != null) return Result.success(Unit)
         entering = true
-        val before = departures
         return scope.async {
             speak(app.getString(R.string.language_tag))
             val opened = withContext(Dispatchers.IO) { runCatching(work) }
@@ -747,6 +747,7 @@ class Core(private val app: Application) {
                 pages.remove(Page.Share)
             }
             endViewing()
+            forgetAll()
         }
         // With the words typed there. A photo being edited in the chat above it stays.
         pages.removeAll { it == Page.Search }
@@ -861,9 +862,16 @@ class Core(private val app: Application) {
             store(s, chat, text)
             s.sendText(chat, to, text)
         } != null
+        if (now == null || session.value !== now) return gone
         // The storage may be full: then the text is nowhere but in the field.
-        if (!gone && now != null && session.value === now) pending.putIfAbsent(chat, text)
+        if (gone) settle(chat, text) else pending.putIfAbsent(chat, text)
         return gone
+    }
+
+    /** [sent] has gone. The page of the chat may be closed by now, and then nobody else takes it out of what was typed meanwhile. */
+    private fun settle(chat: Long, sent: Words) {
+        val left = pending[chat]?.after(sent) ?: return
+        if (left != pending[chat]) keepDraft(chat, left)
     }
 
     /** Sends a sticker [instead] of the emoji that has brought it up, or beside what has been typed. The emoji goes from the draft with it. */
@@ -879,7 +887,8 @@ class Core(private val app: Application) {
             if (instead != null) store(s, chat, Words(""))
             true
         } != null
-        if (held && !gone && now != null && session.value === now) pending.putIfAbsent(chat, instead)
+        if (instead == null || now == null || session.value !== now) return gone
+        if (gone) settle(chat, instead) else if (held) pending.putIfAbsent(chat, instead)
         return gone
     }
 
@@ -901,7 +910,11 @@ class Core(private val app: Application) {
     }
 
     /** Deletes [chats] and what was not finished in them: with somebody from a common group the same chat may begin again. */
-    fun erase(chats: List<Long>, work: (Session) -> Unit) = scope.launch { if (ask(work = work) != null) pending.keys.removeAll(chats.toSet()) }
+    fun erase(chats: List<Long>, work: (Session) -> Unit) = scope.launch {
+        if (ask(work = work) == null) return@launch
+        pending.keys.removeAll(chats.toSet())
+        forgetAll()
+    }
 
     /** Not written on every letter, yet leaving the screen and locking do not lose the last letters. */
     fun keepDraft(chat: Long, text: Words) {
@@ -1104,6 +1117,9 @@ class Core(private val app: Application) {
     fun forget(blob: Long) {
         for (small in listOf(true, false)) pictures.remove(blob to small)
     }
+
+    /** A chat is hidden or deleted. Which pictures were its own nobody has noted: those still needed are read again. */
+    fun forgetAll() = pictures.evictAll()
 
     private fun bitmap(p: Picture): Bitmap {
         val points = IntArray(p.width * p.height)

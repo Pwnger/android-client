@@ -357,9 +357,9 @@ private fun Rename(talk: Talk.Person) {
 
 /** A red row that asks before doing the thing. */
 @Composable
-fun Drastic(label: Int, question: @Composable (() -> Unit) -> Unit) {
+fun Drastic(label: Int, enabled: Boolean = true, question: @Composable (() -> Unit) -> Unit) {
     var asked by remember { mutableStateOf(false) }
-    Cards { Line(stringResource(label), icon = R.drawable.ic_delete, onClick = { asked = true }, tint = MaterialTheme.colorScheme.error) }
+    Cards { Line(stringResource(label), icon = R.drawable.ic_delete, onClick = { asked = true }.takeIf { enabled }, tint = MaterialTheme.colorScheme.error) }
     if (asked) question { asked = false }
 }
 

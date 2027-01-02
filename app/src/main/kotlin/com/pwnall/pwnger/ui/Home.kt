@@ -415,6 +415,7 @@ private fun Hide(chat: Long, close: () -> Unit) {
         if (trouble.isNotEmpty()) return
         work.run {
             core.ask { it.hide(chat, secret) } ?: return@run
+            core.forgetAll()
             core.concealed++
             core.say(words.getString(R.string.hidden_now))
             close()

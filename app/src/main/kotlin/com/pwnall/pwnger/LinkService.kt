@@ -281,6 +281,9 @@ class LinkService : Service() {
                     delay(5.seconds)
                     continue
                 }
+                var rest = STOPS
+                // The system thinks for seconds, and a phone that sleeps meanwhile never hears the first answer.
+                wanders.value = true
                 try {
                     WifiDirect(this, session) {
                         say(it)
@@ -294,11 +297,12 @@ class LinkService : Service() {
                     // The Wi-Fi of the phone has restarted, or there is no Wi-Fi Direct.
                     say(Gathering(R.string.wander_stopped))
                     // One that answers nothing at all must not keep the phone awake by being asked.
+                    rest = pause
                     pause = minOf(pause * 2, LONGEST)
                 } finally {
                     wanders.value = false
                 }
-                delay(if (wifiOn) pause else 1.seconds)
+                delay(if (wifiOn) rest else 1.seconds)
             }
         } finally {
             say(null)

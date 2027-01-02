@@ -94,6 +94,13 @@ fun TextFieldState.put(words: Words) = edit {
     placeCursorAtEnd()
 }
 
+/** What was typed after [sent]. */
+fun Words.after(sent: Words): Words {
+    val from = sent.text.length
+    if (!text.startsWith(sent.text)) return this
+    return Words(text.substring(from), marks.filter { it.end > from }.map { it.copy(start = maxOf(it.start - from, 0), end = it.end - from) })
+}
+
 /** [words] have gone. What was typed after them meanwhile stays. */
 fun TextFieldState.sent(words: Words) {
     if (string.startsWith(words.text)) edit { delete(0, words.text.length) }

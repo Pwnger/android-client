@@ -450,7 +450,14 @@ fun news(rows: List<Item>, now: List<Long>, before: Set<Long>, low: Long?): Bool
 val Letter.unseen get() = !outgoing && lasts > 0 && dueMs == null
 
 /** The file whose picture is kept in memory. */
-private val Content.look get() = (this as? Content.Photo)?.blob ?: (this as? Content.OwnSticker)?.blob
+private val Content.look
+    get() = when (this) {
+        is Content.Photo -> blob
+        is Content.Video -> blob
+        is Content.Circle -> blob
+        is Content.OwnSticker -> blob
+        else -> null
+    }
 
 /** Nothing has to come after such a letter before it can be read. */
 private val Content.seen get() = this is Content.Text || this is Content.Spot || this is Content.Checklist || this is Content.Sticker ||

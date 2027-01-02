@@ -217,14 +217,15 @@ fun PackPage(page: Page.Pack) {
         if (uri != null) here.launch {
             // Made anew while the person was choosing a place, the page may still be reading the set.
             val now = snapshotFlow { pack }.filterNotNull().first()
-            scope.launch(Dispatchers.IO) {
-                val said = try {
-                    writeFile(files, uri) { it.write(now.file().bytes) }
-                    R.string.pack_saved
-                } catch (e: IOException) {
-                    failure(e)
-                }
-                core.say(words.getString(said))
+            core.answer {
+                words.getString(
+                    try {
+                        writeFile(files, uri) { it.write(now.file().bytes) }
+                        R.string.pack_saved
+                    } catch (e: IOException) {
+                        failure(e)
+                    },
+                )
             }
         }
     }

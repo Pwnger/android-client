@@ -81,6 +81,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pwnall.pwnger.After
 import com.pwnall.pwnger.Cinema
 import com.pwnall.pwnger.Clip
 import com.pwnall.pwnger.OURS
@@ -221,6 +222,8 @@ fun Voice(m: Letter, voice: Content.Voice, chat: Long, player: Player) {
     Row(Modifier.padding(4.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         val label = stringResource(if (on) R.string.stop else R.string.play)
         MorphButton(on, label, R.drawable.ic_play_arrow, R.drawable.ic_stop, 44) {
+            // It would be heard in the recording that goes on below: the first tap ends that, and it waits by the field.
+            core.studio.take?.let { return@MorphButton it.end(After.Keep) }
             player.letter = m.seq
             if (on) player.stop() else player.play(voice.blob) { core.ask { it.voice(voice.blob) } }
         }
@@ -339,6 +342,7 @@ fun Circle(m: Letter, circle: Content.Circle, chat: Long, cinema: Cinema, player
             if (here) Picture(cinema, Modifier.fillMaxSize())
             val label = stringResource(if (here && cinema.playing) R.string.pause else R.string.play)
             Box(Modifier.fillMaxSize().combinedClickable(onClickLabel = label, onLongClickLabel = stringResource(R.string.actions), onLongClick = hold) {
+                core.studio.take?.let { return@combinedClickable it.end(After.Keep) }
                 player.stop()
                 player.letter = m.seq
                 if (here) cinema.toggle() else cinema.open(uri)

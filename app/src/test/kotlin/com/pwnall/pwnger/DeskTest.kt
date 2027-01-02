@@ -16,6 +16,8 @@ import com.pwnall.pwnger.ui.Page
 import com.pwnall.pwnger.ui.sent
 import com.pwnall.pwnger.ui.switch
 import com.pwnall.pwnger.ui.words
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -279,6 +281,17 @@ class DeskTest : Stage() {
         type("Пароль ещё раз", "забытый пароль")
         tap("Скрыть чат")
         until("hidden") { names().takeIf { it == listOf("Борис") } }
+        // Typed after the press, and the chat is closed before the letter has gone: only the new words are kept.
+        val boris = core.session.value!!.contacts().first { it.name == "Борис" }.id
+        var rest: Words? = null
+        core.scope.launch {
+            val sending = async(start = CoroutineStart.UNDISPATCHED) { core.send(boris, null, Words("ушло")) }
+            core.keepDraft(boris, Words("ушло, а это нет", listOf(Mark(2, 9, true, false, false, false, false))))
+            sending.await()
+            rest = core.draft(boris)
+        }
+        until("the rest") { rest?.takeIf { it == Words(", а это нет", listOf(Mark(0, 5, true, false, false, false, false))) } }
+        core.keepDraft(boris, Words(""))
         // Neither sent nor written, as when the storage is full, the text is kept until the chat itself is deleted.
         var sent: Boolean? = null
         var left: String? = null

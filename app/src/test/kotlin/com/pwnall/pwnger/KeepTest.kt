@@ -203,19 +203,28 @@ class KeepTest : Stage() {
         // Somebody's hand in the file: the copy does not open as a whole instead of "almost".
         val bad = File(app.cacheDir, "bad.bin").apply { writeBytes(copy.readBytes().also { it[it.size / 2] = (it[it.size / 2] + 1).toByte() }) }
         // A cloud that is silent for ever does not hold the entrance: whoever gives it up is at the door again.
-        val cloud = Uri.parse("content://cloud/copy")
-        val shut = CountDownLatch(1)
-        shadowOf(app.contentResolver).registerInputStream(cloud, object : InputStream() {
-            override fun read(): Int = shut.await().let { throw IOException() }
-            override fun close() = shut.countDown()
-        })
-        over(cloud)
-        tap("Восстановить")
-        assertFalse(core.entering)
-        back()
-        see("С возвращением")
-        assertTrue(shut.await(10, TimeUnit.SECONDS))
-        until("nothing is left of it") { File(app.cacheDir, "copies").list()!!.isEmpty().takeIf { it } }
+        // Even one that does not let itself be broken off.
+        for (stubborn in listOf(false, true)) {
+            val cloud = Uri.parse("content://cloud/$stubborn")
+            val shut = CountDownLatch(1)
+            shadowOf(app.contentResolver).registerInputStream(cloud, object : InputStream() {
+                override fun read(): Int = shut.await().let { throw IOException() }
+                override fun close() = if (stubborn) Unit else shut.countDown()
+            })
+            over(cloud)
+            tap("Восстановить")
+            assertFalse(core.entering)
+            back()
+            see("С возвращением")
+            if (stubborn) {
+                type("Пароль", "не тот пароль")
+                tap("Открыть")
+                see("Неверный пароль")
+                shut.countDown()
+            }
+            assertTrue(shut.await(10, TimeUnit.SECONDS))
+            until("nothing is left of it") { File(app.cacheDir, "copies").list()!!.isEmpty().takeIf { it } }
+        }
         over(served(bad))
         shot("restore")
         // The key of the keyboard and the button at once: the second one must not tell of a success.
@@ -228,9 +237,23 @@ class KeepTest : Stage() {
         tap("Убрать")
         gone("Файл выбран")
         tap("Есть файл резервной копии")
-        answer(served(copy))
+        // The person goes away while it is being fetched: for how long, nobody has counted.
+        val (slow, come) = Uri.parse("content://cloud/slow") to CountDownLatch(1)
+        shadowOf(app.contentResolver).registerInputStream(slow, object : InputStream() {
+            private val inside by lazy { come.await().let { copy.inputStream() } }
+            override fun read() = inside.read()
+            override fun read(to: ByteArray, at: Int, most: Int) = inside.read(to, at, most)
+        })
+        answer(slow)
         see("Файл выбран")
+        core.settings.askAfter = 0
         tap("Восстановить")
+        core.leave()
+        core.enterScreen()
+        come.countDown()
+        until("asked again") { core.hidden.takeIf { it } }
+        core.settings.askAfter = Settings.NEVER
+        screen.runOnUiThread { core.uncover() }
         see("Переписка вернулась")
         tap("Борис")
         see("письмо до копии")
