@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.pwnall.pwnger.ui.Page
 import com.pwnall.pwnger.ui.Review
 import java.io.IOException
 import java.io.InputStream
@@ -263,10 +264,10 @@ class Studio(private val app: Application, private val core: Core) {
     /** Our photo for the contacts, or none. In turn: one that is slow to prepare must not undo what was decided after it. */
     fun face(sketch: Sketch?, lost: () -> Unit = {}) = make(OURS, R.string.making, lost = lost, turn = easel, face = true) { s, making ->
         val file = sketch?.let { withContext(Dispatchers.Default) { jpeg(it.render()) } }
-        making.post {
-            s.setPhoto(file)
-            core.forgetAll()
-        }
+        making.post { s.setPhoto(file) }
+        core.forgetAll()
+        // The former one is looked at no longer.
+        core.pages.removeAll { it is Page.Portrait && it.of == OURS }
     }
 
     /** A video as one story or as several, a minute each: all of them or none, or a second try would repeat the first ones. */

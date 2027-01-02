@@ -61,7 +61,6 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import uniffi.msgr.Change
@@ -420,6 +419,8 @@ class Core(private val app: Application) {
     fun turn(to: Int) {
         val from = profile
         if (session.value == null || to == from) return
+        // The one that is being deleted is waited for.
+        if (ending > 0) return
         lock()
         move(to)
         previous = from
@@ -474,18 +475,19 @@ class Core(private val app: Application) {
     }
 
     /** The account is being deleted, beginning with the password. Until the end nobody enters, and no other profile comes up. */
-    private var ending by mutableStateOf(false)
+    private var ending by mutableIntStateOf(0)
 
     /** The entrance is busy with something that must not be disturbed. */
-    val busy get() = entering || ending
+    val busy get() = entering || ending > 0
 
     /** All the [work] of deleting the account. Whoever switches the screen off now believes that it is gone: the service stays. */
     suspend fun end(work: suspend () -> Unit) = checking {
-        ending = true
+        // The page may have been left and opened again: two of them may run.
+        ending++
         try {
             work()
         } finally {
-            ending = false
+            ending--
         }
     }
 
@@ -633,7 +635,7 @@ class Core(private val app: Application) {
                     if (gone.any { it in pending }) flush()
                     // An invitation may be taken back while the person looks at it.
                     if (pages.last().about in gone) endViewing()
-                    pages.removeAll { it.about in gone || it.target in gone || it is Page.Portrait && it.photo.blob in away }
+                    pages.removeAll { it.about in gone || it.target in gone || it is Page.Portrait && it.photo in away }
                     // Before the notifications: they are not shown for the page that is open.
                     called?.let(::call)
                     announce(all) { first && changes.value[it] == since[it] }
@@ -846,9 +848,6 @@ class Core(private val app: Application) {
             renewing.value = false
         }
     }
-
-    /** Network settings are read and written one after the other, whichever page asks: the last choice stays. */
-    val networking = Mutex()
 
     /** Unfinished text that is not in the database yet. */
     private val pending = mutableMapOf<Long, Words>()
@@ -1145,12 +1144,22 @@ class Core(private val app: Application) {
     }
 
     /** The first frame of a video. */
-    suspend fun frame(blob: Long): ImageBitmap? = pictures[blob to true] ?: film { s ->
-        MediaMetadataRetriever().use {
-            it.setDataSource(BlobMedia(s, blob))
-            it.getScaledFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 640, 640)?.asImageBitmap()
+    suspend fun frame(blob: Long): ImageBitmap? = pictures[blob to true] ?: kept(blob to true) {
+        film { s ->
+            MediaMetadataRetriever().use {
+                it.setDataSource(BlobMedia(s, blob))
+                it.getScaledFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 640, 640)?.asImageBitmap()
+            }
         }
-    }?.also { pictures.put(blob to true, it) }
+    }
+
+    /** How many times something has been taken out of the store of pictures: what was being read then may be gone by now. */
+    private var emptied = 0
+
+    private suspend fun kept(place: Pair<Long, Boolean>, read: suspend () -> ImageBitmap?): ImageBitmap? {
+        val before = emptied
+        return read()?.also { if (before == emptied) pictures.put(place, it) }
+    }
 
     suspend fun clip(blob: Long): Clip? = film { s -> clip { it.setDataSource(BlobMedia(s, blob)) } }
 
@@ -1158,7 +1167,7 @@ class Core(private val app: Application) {
 
     /** A [small] one is enough for a chat: whole, three photos would fill the store. */
     suspend fun picture(blob: Long, small: Boolean): ImageBitmap? =
-        (if (small) ready(blob) else pictures[blob to false]) ?: ask { bitmap(if (small) it.smallPhoto(blob, 1024) else it.photo(blob)).asImageBitmap() }?.also { pictures.put(blob to small, it) }
+        (if (small) ready(blob) else pictures[blob to false]) ?: kept(blob to small) { ask { bitmap(if (small) it.smallPhoto(blob, 1024) else it.photo(blob)).asImageBitmap() } }
 
     /** What is at hand without waiting. */
     fun ready(blob: Long): ImageBitmap? = pictures[blob to false] ?: pictures[blob to true]
@@ -1171,15 +1180,19 @@ class Core(private val app: Application) {
         if (from != null && session.value === from) pictures.put(blob to true, still)
     }
 
-    private fun faces(all: List<Talk>) = all.mapNotNull { (it as? Talk.Person)?.contact?.photo?.blob }.toSet()
+    private fun faces(all: List<Talk>) = all.mapNotNull { (it as? Talk.Person)?.contact?.photo }.toSet()
 
     /** The letter has disappeared: its photo does not stay in memory. */
     fun forget(blob: Long) {
+        emptied++
         for (small in listOf(true, false)) pictures.remove(blob to small)
     }
 
     /** Something is hidden or deleted. Which pictures were its own nobody has noted: those still needed are read again. */
-    fun forgetAll() = pictures.evictAll()
+    fun forgetAll() {
+        emptied++
+        pictures.evictAll()
+    }
 
     private fun bitmap(p: Picture): Bitmap {
         val points = IntArray(p.width * p.height)

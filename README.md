@@ -15,7 +15,7 @@
 
 [Install](#install) · [Guide](docs/guide.md) · [Build](#build) · [F-Droid](docs/fdroid.md) · [Core](https://github.com/Pwnger/core) · [Privacy policy](https://github.com/Pwnger/core/blob/main/PRIVACY.md)
 
-<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.jpg" width="200" alt="List of chats"> <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.jpg" width="200" alt="A chat"> <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.jpg" width="200" alt="An invitation"> <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5.jpg" width="200" alt="Exchange without the internet">
+<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.jpg" width="160" alt="Chats"> <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.jpg" width="160" alt="What + offers"> <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.jpg" width="160" alt="A conversation"> <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.jpg" width="160" alt="A list, a voice message and a photo to be seen once"> <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5.jpg" width="160" alt="Settings">
 
 </div>
 

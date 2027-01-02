@@ -15,7 +15,6 @@ import android.media.AudioTrack
 import android.media.MediaRecorder
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -152,8 +151,10 @@ class Player(private val context: Context, private val scope: CoroutineScope) {
     private var job: Job? = null
 
     /** How many sounds were asked for: one that is over must not stop the next. */
-    var turn by mutableIntStateOf(0)
-        private set
+    private var turn = 0
+
+    /** Silences what else could sound here. */
+    var hush = {}
 
     fun stop() {
         job?.cancel()
@@ -163,6 +164,7 @@ class Player(private val context: Context, private val scope: CoroutineScope) {
     /** Fetches the sound itself: `stop` then also interrupts the reading from the database. */
     fun play(blob: Long, load: suspend () -> ByteArray?) {
         stop()
+        hush()
         val (before, now) = job to ++turn
         val halt = { if (turn == now) stop() }
         playing = blob

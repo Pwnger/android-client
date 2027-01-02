@@ -87,7 +87,6 @@ import java.time.LocalDate
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.withLock
 import uniffi.msgr.Link
 import uniffi.msgr.Network
 import uniffi.msgr.Trouble
@@ -142,7 +141,8 @@ fun NetworkPage() {
     // The duress password opens another one behind the curtain, and the page may be taken down only after that.
     val own = remember { core.session.value }
     LaunchedEffect(Unit) {
-        net = core.networking.withLock { core.ask { if (it === own) it.network() else null } }
+        // All in one line, whichever page asks: the last choice stays, also if the database is closed meanwhile.
+        net = core.ask(core.lane) { if (it === own) it.network() else null }
         kept = net
     }
     fun save() {
@@ -150,7 +150,7 @@ fun NetworkPage() {
         val old = kept
         kept = new
         core.scope.launch {
-            val lacking = core.networking.withLock { core.ask { if (it === own) it.setNetwork(new) else null } }
+            val lacking = core.ask(core.lane) { if (it === own) it.setNetwork(new) else null }
             if (lacking == null) {
                 if (kept === new) kept = old
                 return@launch

@@ -314,8 +314,8 @@ fun ChatPage(id: Long, at: Long?) {
     val (take, review) = taken(id)
     val returned = studio.returned[id]
     LaunchedEffect(returned) { if (returned != null) studio.returned.remove(id)?.let(desk::back) }
-    // Or a circle that was playing would go on by itself after a voice.
-    LaunchedEffect(player.turn) { if (player.playing != null) cinema.pause() }
+    // At once, also if the voice cannot be read: nobody would stop the circle when its letter goes.
+    SideEffect { player.hush = cinema::pause }
     HushGone(player, id) { cinema.stop() }
     // A recording that has not gone yet is no letter, and it must not sound on either once the chat is hidden.
     LaunchedEffect(Unit) {

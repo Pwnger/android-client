@@ -16,6 +16,8 @@ import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.text.TextRange
 import com.pwnall.pwnger.ui.PASSWORD_STEP
 import com.pwnall.pwnger.ui.Page
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -159,6 +161,17 @@ class WelcomeTest : Stage() {
         until("the check is over") { Unit.takeIf { core.checks.value == 0 } }
         screen.waitForIdle()
         assertTrue(left().isNotEmpty())
+        // Two of them may run, and the first one is over sooner. Until the last is, nobody goes to another profile.
+        val (one, two) = List(2) { CompletableDeferred<Unit>() }
+        screen.runOnUiThread { for (end in listOf(one, two)) core.scope.launch { core.end { end.await() } } }
+        one.complete(Unit)
+        screen.waitForIdle()
+        screen.runOnUiThread {
+            core.turn(2)
+            assertTrue(core.busy && core.profile == 1 && core.session.value != null)
+        }
+        two.complete(Unit)
+        until("nothing is being deleted") { Unit.takeIf { !core.busy } }
         type("Пароль", PASSWORD)
         // The screen goes off at once and logs out: the page goes too, and what it was told to do is done all the same.
         val again = screen.onNode(hasText("Удалить безвозвратно")).fetchSemanticsNode().config[SemanticsActions.OnClick].action!!
@@ -167,6 +180,7 @@ class WelcomeTest : Stage() {
             core.leave()
             core.lock()
             core.enterScreen()
+            assertTrue("somebody could enter what is going", core.busy && !core.entering)
         }
         // The service stays as long as a password is being looked at, and with it the app.
         var bare = false

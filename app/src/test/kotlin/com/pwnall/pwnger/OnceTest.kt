@@ -10,6 +10,7 @@ import androidx.compose.runtime.BroadcastFrameClock
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -42,6 +43,20 @@ class OnceTest : Stage() {
 
     private fun letters() = core.session.value!!.messages(only.id, 50).filter { it.once }
 
+    /** A tap may miss a letter that is still pushing the others up, on a slow computer above all. */
+    private fun open(): Viewing {
+        repeat(3) {
+            tap("Откроется один раз")
+            try {
+                screen.waitUntil(5_000) { core.viewing != null }
+                return core.viewing!!
+            } catch (_: ComposeTimeoutException) {
+                // Once more.
+            }
+        }
+        return until("opened") { core.viewing }
+    }
+
     /** The letter is over: neither its page nor its file is left. */
     private fun over(blob: Long, seq: Long) {
         assertNull(core.viewing)
@@ -66,8 +81,7 @@ class OnceTest : Stage() {
         // The menu lives in a window of its own, so this leaves the chat.
         back()
         tap("Борис")
-        tap("Откроется один раз")
-        val first = until("opened") { core.viewing }
+        val first = open()
         until("photo on screen") { screen.onAllNodes(hasContentDescription("Фото")).fetchSemanticsNodes().singleOrNull() }
         assertTrue(screen.activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0)
         shot("once-photo")
@@ -80,8 +94,7 @@ class OnceTest : Stage() {
 
         // Pressed "back".
         friend.sendPhoto(me, null, png(sunset(600, 900)), true)
-        tap("Откроется один раз")
-        val second = until("opened") { core.viewing }
+        val second = open()
         back()
         gone("Закроете или свернёте")
         over(second.blob, letters().last().seq)
@@ -90,8 +103,7 @@ class OnceTest : Stage() {
 
         // Locked while it was open.
         friend.sendPhoto(me, null, png(sunset(300, 300)), true)
-        tap("Откроется один раз")
-        until("opened") { core.viewing }
+        open()
         core.lock()
         assertNull(core.viewing)
         type("Пароль", PASSWORD)

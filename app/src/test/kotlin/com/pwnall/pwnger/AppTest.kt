@@ -44,10 +44,10 @@ import uniffi.msgr.Standing
 import uniffi.msgr.allSmiles
 
 /** A tone instead of a voice: 16 kHz, mono, 16 bit. */
-fun tone(seconds: Double): ByteArray {
+fun tone(seconds: Double, loud: (Int) -> Double = { 0.4 + 0.6 * sin(it / 3000.0) }): ByteArray {
     val out = java.nio.ByteBuffer.allocate((seconds * 16_000).toInt() * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN)
     var i = 0
-    while (out.hasRemaining()) out.putShort((sin(i++ * 0.2) * 9000 * (0.4 + 0.6 * sin(i / 3000.0))).toInt().toShort())
+    while (out.hasRemaining()) out.putShort((sin(i++ * 0.2) * 9000 * loud(i)).toInt().toShort())
     return out.array()
 }
 

@@ -106,15 +106,19 @@ fun StartPage(profile: Int) {
     // replace it.
     var copying by remember { mutableStateOf<Job?>(null) }
     val busy = core.busy || copying != null
+    val password = secret()
     // It may be shut again while this page is still fading away, and then it must not offer to make another one.
     val inside = core.session.collectAsStateWithLifecycle().value != null
     LaunchedEffect(busy, inside) {
         if (busy || inside) return@LaunchedEffect
         if (core.exists && core.stamp != was) way = Way.Unlock
         // The account has just been deleted.
-        if (!core.exists && way == Way.Unlock) way = Way.Create
+        if (!core.exists && way == Way.Unlock) {
+            way = Way.Create
+            // Typed for it while it was going.
+            password.clearText()
+        }
     }
-    val password = secret()
     val again = secret()
     var words by remember { mutableStateOf("") }
     var trouble by remember { mutableStateOf("") }

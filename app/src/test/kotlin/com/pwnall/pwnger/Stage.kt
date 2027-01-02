@@ -237,9 +237,9 @@ abstract class Stage {
     }
 
     /** Sends a voice message the way the recorder does. */
-    fun Session.speak(chat: Long, seconds: Double, once: Boolean = false) {
+    fun Session.speak(chat: Long, seconds: Double, once: Boolean = false, sound: ByteArray = tone(seconds)) {
         dictate(chat).use { out ->
-            tone(seconds).asList().chunked(3200).forEach { out.add(ByteBuffer.allocateDirect(it.size).put(it.toByteArray()).apply { flip() }) }
+            sound.asList().chunked(3200).forEach { out.add(ByteBuffer.allocateDirect(it.size).put(it.toByteArray()).apply { flip() }) }
             out.finish()
         }
         sendVoice(chat, null, 0, Long.MAX_VALUE, once)

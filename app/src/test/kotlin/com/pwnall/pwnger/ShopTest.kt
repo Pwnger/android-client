@@ -5,6 +5,8 @@ import java.io.File
 import org.junit.Test
 import org.robolectric.annotation.Config
 import uniffi.msgr.Content
+import uniffi.msgr.Listed
+import uniffi.msgr.Session
 import uniffi.msgr.Source
 import uniffi.msgr.StickerPlace
 
@@ -44,6 +46,24 @@ class ShopTest : Stage() {
         see(label(R.string.message))
 
         back()
+        crowd(friend, me, w)
+        shot("$folder/1")
+
+        tap(label(R.string.add))
+        tap(label(R.string.invite))
+        type(label(R.string.contact_name), w.names[3])
+        tap(label(R.string.create_link))
+        see(label(R.string.share))
+        shot("$folder/4")
+        core.visit()
+        tap(label(R.string.link_and_settings))
+        tap(label(R.string.nearby))
+        shot("$folder/5")
+    }
+
+    /** A second person, a group and a channel for the list of chats. */
+    private fun crowd(friend: Session, me: Long, w: Words) {
+        val session = core.session.value!!
         val (other, them) = meet(w.names[1])
         other.sendText(them, null, w.lines[3])
         see(w.lines[3])
@@ -60,17 +80,62 @@ class ShopTest : Stage() {
         until("the news") { session.messages(follow, 9).find { (it.content as? Content.Text)?.text == w.news } }
         core.visit()
         see(w.news)
-        shot("$folder/1")
+    }
 
-        tap(label(R.string.add))
-        tap(label(R.string.invite))
-        type(label(R.string.contact_name), w.names[3])
-        tap(label(R.string.create_link))
-        see(label(R.string.share))
+    /** What README and the page in F-Droid show: the chats, what "+" offers, a conversation in two parts, the settings. */
+    private fun sea(folder: String, w: Words, hi: List<String>) {
+        enter()
+        val (friend, me) = meet(w.names[0])
+        val chat = core.talks.value!!.single().id
+        val session = core.session.value!!
+        // The beach of Lloret de Mar, by PaddyBriggs, in the public domain.
+        val beach = javaClass.getResource("/lloret.jpg")!!.readBytes()
+        session.verify(chat, true)
+        fun hear(what: (Content) -> Boolean) = until("the letter") { session.messages(chat, 50).find { !it.outgoing && what(it.content) } }
+        fun both(ours: Boolean, text: String) {
+            if (ours) { session.sendText(chat, null, text); friend.hears(me, text) } else { friend.sendText(me, null, text); see(text) }
+        }
+        both(false, hi[0])
+        both(true, hi[1])
+        both(false, hi[2])
+        // OK.
+        session.sendSticker(chat, null, StickerPlace(Source.Ours(0), 2))
+        friend.react(me, friend.hears(me) { it.content is Content.Sticker }.seq, "❤️")
+        both(true, hi[3])
+        both(false, hi[4])
+        friend.sendPhoto(me, null, beach, false)
+        tap(label(R.string.photo_blurred))
+        friend.sendSpot(me, null, 41.6994, 2.8480, 8, false)
+        hear { it is Content.Spot }
+        see("❤️")
+        shot("$folder/3")
+
+        both(true, hi[5])
+        session.sendList(chat, null, Listed("", hi.subList(6, 8)))
+        val list = friend.hears(me) { it.content is Content.Checklist }
+        friend.tick(me, list.seq, 1, true)
+        // Words and pauses, as in speech.
+        val loud = listOf(2, 9, 6, 12, 4, 8, 1, 7, 13, 10, 5, 9, 3, 1, 6, 11, 8, 14, 9, 4, 7, 2, 10, 12, 6, 8, 3, 9, 5, 1, 7, 10, 4, 6, 2)
+        friend.speak(me, 37.0, sound = tone(37.0) { loud[it / 17_000 % loud.size] / 14.0 })
+        val voice = hear { it is Content.Voice && it.ready }
+        session.react(chat, voice.seq, "🔥")
+        session.sendPhoto(chat, null, beach, true)
+        friend.hears(me) { it.content is Content.Photo }
+        see("🔥")
+        // The bubble reads the sound to draw it, and that began earlier than this.
+        repeat(2) { waves(session.voice((voice.content as Content.Voice).blob)) }
         shot("$folder/4")
-        core.visit()
+
+        back()
+        crowd(friend, me, w)
+        shot("$folder/1")
+        tap(label(R.string.add))
+        see(label(R.string.new_story))
+        shot("$folder/2")
+        tap(label(R.string.close))
+        gone(label(R.string.new_story))
         tap(label(R.string.link_and_settings))
-        tap(label(R.string.nearby))
+        tap(label(R.string.settings))
         shot("$folder/5")
     }
 
@@ -81,15 +146,16 @@ class ShopTest : Stage() {
     )
 
     @Test
-    fun russian() = pictures("shop/ru", Words(
+    @Config(qualifiers = "ru-w448dp-h997dp-xxhdpi")
+    fun russian() = sea("shop/ru", Words(
         listOf("Борис", "Вера", "Анна", "Глеб"),
         listOf("Доехали?", "Почти! Смотри, какой закат", "Красота! Завтра с вами", "Билеты у меня, встречаемся в шесть"),
         "Поход", "Палатку беру я", "Погода в горах", "Ночью до минус двух, днём ясно",
-    ))
+    ), listOf("Привет!", "Привет", "Как дела?", "У тебя как?", "Супер! Поедем на море?", "Окей! Но вот список сразу:", "Деньги", "Хорошее настроение"))
 
     @Test
-    @Config(qualifiers = "en-rUS-w411dp-h891dp-xxhdpi")
-    fun english() = pictures("shop/en-US", english)
+    @Config(qualifiers = "en-rUS-w448dp-h997dp-xxhdpi")
+    fun english() = sea("shop/en-US", english, listOf("Hi!", "Hi", "How are you?", "And you?", "Great! Shall we go to the sea?", "Okay! But here is the list first:", "Money", "A good mood"))
 
     @Test
     @Config(qualifiers = "es-w411dp-h891dp-xxhdpi")

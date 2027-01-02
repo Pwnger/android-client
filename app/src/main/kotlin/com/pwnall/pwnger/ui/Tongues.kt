@@ -110,7 +110,8 @@ fun TonguesPage() {
     val asks = remember { Asks() }
     var removing by remember { mutableStateOf<TongueHere?>(null) }
     Sheet(stringResource(R.string.translation), stringResource(R.string.translation_about)) {
-        val now = state ?: return@Sheet
+        // Without the list of what there is, every press would ask for one's own language.
+        val now = state?.takeIf { offers.isNotEmpty() } ?: return@Sheet
         val into = now.own?.let { called(it) }
         Warning(now.trouble)
         Cards {
@@ -169,7 +170,8 @@ fun LanguagesPage(page: Page.Languages) {
             .sortedWith(compareBy<Pair<TongueOffer, String>> { it.first.code != page.sought }.thenComparing({ it.second }, order))
     }
     Sheet(stringResource(R.string.tongues_get)) {
-        val now = state ?: return@Sheet
+        // Without the list of what there is, every press would ask for one's own language.
+        val now = state?.takeIf { offers.isNotEmpty() } ?: return@Sheet
         // At first the package, then the language it was all about.
         val next = page.sought?.let { if (now.all.any(TongueHere::own)) it else GENERAL }
         Warning(now.trouble)

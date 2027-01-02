@@ -15,7 +15,7 @@
 
 [Установка](#установка) · [Как пользоваться](docs/guide.ru.md) · [Сборка](#сборка) · [F-Droid](docs/fdroid.ru.md) · [Ядро](https://github.com/Pwnger/core) · [Политика приватности](https://github.com/Pwnger/core/blob/main/PRIVACY.ru.md)
 
-<img src="fastlane/metadata/android/ru/images/phoneScreenshots/1.jpg" width="200" alt="Список чатов"> <img src="fastlane/metadata/android/ru/images/phoneScreenshots/2.jpg" width="200" alt="Чат"> <img src="fastlane/metadata/android/ru/images/phoneScreenshots/4.jpg" width="200" alt="Приглашение"> <img src="fastlane/metadata/android/ru/images/phoneScreenshots/5.jpg" width="200" alt="Обмен без интернета">
+<img src="fastlane/metadata/android/ru/images/phoneScreenshots/1.jpg" width="160" alt="Чаты"> <img src="fastlane/metadata/android/ru/images/phoneScreenshots/2.jpg" width="160" alt="Что предлагает +"> <img src="fastlane/metadata/android/ru/images/phoneScreenshots/3.jpg" width="160" alt="Переписка"> <img src="fastlane/metadata/android/ru/images/phoneScreenshots/4.jpg" width="160" alt="Список, голосовое сообщение и фото на один просмотр"> <img src="fastlane/metadata/android/ru/images/phoneScreenshots/5.jpg" width="160" alt="Настройки">
 
 </div>
 
