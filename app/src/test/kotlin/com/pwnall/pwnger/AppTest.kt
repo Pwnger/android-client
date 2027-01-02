@@ -16,6 +16,7 @@ import androidx.activity.ComponentDialog
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
@@ -198,7 +199,7 @@ class AppTest : Stage() {
         screen.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
         screen.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
         gone(words.substringBefore(' '))
-        see("Показать")
+        screen.onNode(hasText("Показать")).assertIsNotEnabled()
         back()
 
         tap("Выйти")

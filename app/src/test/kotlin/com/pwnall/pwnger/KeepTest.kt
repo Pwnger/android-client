@@ -224,6 +224,8 @@ class KeepTest : Stage() {
             }
             assertTrue(shut.await(10, TimeUnit.SECONDS))
             until("nothing is left of it") { File(app.cacheDir, "copies").list()!!.isEmpty().takeIf { it } }
+            // Its error came after it had been given up.
+            screen.onNodeWithText(label(R.string.file_failed)).assertDoesNotExist()
         }
         over(served(bad))
         shot("restore")

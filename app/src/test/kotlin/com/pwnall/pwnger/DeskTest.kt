@@ -287,10 +287,24 @@ class DeskTest : Stage() {
         core.scope.launch {
             val sending = async(start = CoroutineStart.UNDISPATCHED) { core.send(boris, null, Words("ушло")) }
             core.keepDraft(boris, Words("ушло, а это нет", listOf(Mark(2, 9, true, false, false, false, false))))
+            // Opened again before that, the chat shows no more either.
+            val early = async(start = CoroutineStart.UNDISPATCHED) { core.draft(boris) }
             sending.await()
-            rest = core.draft(boris)
+            rest = core.draft(boris).takeIf { it == early.await() }
         }
         until("the rest") { rest?.takeIf { it == Words(", а это нет", listOf(Mark(0, 5, true, false, false, false, false))) } }
+        // Nor if the database is locked before the letter has gone.
+        screen.runOnUiThread {
+            core.scope.launch(start = CoroutineStart.UNDISPATCHED) { core.send(boris, null, Words("и это")) }
+            core.keepDraft(boris, Words("и это, но не то"))
+            core.lock()
+        }
+        type("Пароль", PASSWORD)
+        tap("Открыть")
+        until("open") { core.session.value }
+        rest = null
+        core.scope.launch { rest = core.draft(boris) }
+        until("the rest after the lock") { rest?.takeIf { it == Words(", но не то") } }
         core.keepDraft(boris, Words(""))
         // Neither sent nor written, as when the storage is full, the text is kept until the chat itself is deleted.
         var sent: Boolean? = null

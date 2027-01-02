@@ -126,7 +126,12 @@ fun codePicker(typed: Any?, found: (String, Boolean) -> Unit): () -> Unit {
     val scope = rememberCoroutineScope()
     // A picture from a slow cloud must not take the place of what was chosen after it.
     var reading by remember { mutableStateOf<Job?>(null) }
-    LaunchedEffect(typed) { reading?.cancel() }
+    var seen by remember { mutableStateOf(typed) }
+    // Not when the page appears: the answer of the gallery may have come before that.
+    LaunchedEffect(typed) {
+        if (typed != seen) reading?.cancel()
+        seen = typed
+    }
     return chooser(ScanActivity::class.java) { file ->
         reading?.cancel()
         core.scanned?.let {

@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -161,7 +162,7 @@ fun NetworkPage() {
     val now = net
     // Made anew while the camera was open, the page may not have read the settings yet.
     var code by remember { mutableStateOf<String?>(null) }
-    val pick = codePicker(now.takeIf { it != kept }) { read, _ -> code = read }
+    val pick = codePicker(now?.run { mailbox to bridges }.takeIf { it != kept?.run { mailbox to bridges } }) { read, _ -> code = read }
     LaunchedEffect(code, net == null) {
         val old = net ?: return@LaunchedEffect
         val code = code.also { code = null } ?: return@LaunchedEffect
@@ -435,12 +436,18 @@ private fun ByFinger(duress: Boolean) {
     if (!asked) return
     val password = secret()
     val work = rememberWork()
+    var wrong by remember { mutableStateOf("") }
     // Whoever comes back is not told of a mistake that was made before.
-    var wrong by remember(core.hidden) { mutableStateOf("") }
+    LifecycleStartEffect(Unit) {
+        onStopOrDispose {
+            password.clearText()
+            wrong = ""
+        }
+    }
     fun keep() = work.run {
         // Taken once: the field may be edited while it is being checked.
-        val typed = password.string
-        wrong = core.ask(typed) { s, now ->
+        val (typed, before) = password.string to core.departures
+        val mistake = core.ask(typed) { s, now ->
             try {
                 s.checkPassword(now)
                 ""
@@ -449,7 +456,8 @@ private fun ByFinger(duress: Boolean) {
                 e.message.orEmpty()
             }
         } ?: return@run
-        if (wrong.isNotEmpty()) return@run
+        if (core.departures == before) wrong = mistake
+        if (mistake.isNotEmpty()) return@run
         val settings = core.settings
         try {
             finger.keep(screen, typed) { core.visible.value && !core.hidden }?.let { core.say(words.getString(it)) }
@@ -548,12 +556,17 @@ fun WordsPage() {
     fun show() {
         val before = core.departures
         work.run {
-            val all = core.ask(password.string) { s, now -> s.words(now) }
+            val all = core.ask(password.string, late = false) { s, now -> s.words(now) }
             if (core.departures == before) words = all
         }
     }
     // Asked for by password, they are not there for whoever comes back. The new ones nobody has seen yet.
-    if (!first) LifecycleStartEffect(Unit) { onStopOrDispose { words = null } }
+    if (!first) LifecycleStartEffect(Unit) {
+        onStopOrDispose {
+            words = null
+            password.clearText()
+        }
+    }
     Sheet(stringResource(R.string.words_title), stringResource(R.string.words_about), if (first) { { Steps(4f) } } else null) {
         when (val all = words) {
             null -> {
@@ -705,7 +718,7 @@ fun FarewellPage() {
     val work = rememberWork()
     val real = secret()
     fun erase() = work.run {
-        core.ask(real.string) { s, now -> s.checkPassword(now) } ?: return@run
+        core.ask(real.string, late = false) { s, now -> s.checkPassword(now) } ?: return@run
         core.destroy()
     }
     Sheet(stringResource(R.string.farewell), stringResource(R.string.farewell_about)) {

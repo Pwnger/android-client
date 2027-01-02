@@ -22,6 +22,7 @@ import android.os.PowerManager
 import androidx.core.os.BundleCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -126,6 +127,8 @@ abstract class Stage {
             screen.waitUntil(30_000) {
                 // Robolectric's clock stands still until moved: without this no `delay` would ever end.
                 shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16))
+                // Compose does this by a message to the main thread. One that was lost between two tests is waited for until the end.
+                Snapshot.sendApplyNotifications()
                 ready()?.also { got = it } != null
             }
         } catch (e: Throwable) {

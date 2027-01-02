@@ -72,6 +72,7 @@ import java.io.IOException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
@@ -160,6 +161,8 @@ fun StartPage(profile: Int) {
             copying = own
             copy?.let { core.near(it) }
         } catch (e: IOException) {
+            // Given up, it may end with any error.
+            own.ensureActive()
             return Result.failure(Exception(unread, e))
         } finally {
             if (copying === own) copying = null

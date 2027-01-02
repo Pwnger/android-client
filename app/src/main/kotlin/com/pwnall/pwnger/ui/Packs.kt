@@ -207,8 +207,8 @@ fun PackPage(page: Page.Pack) {
     }
     // The number under which it is kept here, or a negative one.
     val kept by produceState<Long?>(null, pack, core.sets) {
-        val full = pack?.full() ?: return@produceState
-        value = core.ask { it.stickerSets() }?.find { it.full == full }?.let { (it.source as? Source.Kept)?.id } ?: -1
+        val now = pack ?: return@produceState
+        value = core.ask { it.numberOf(now) } ?: -1
     }
     var busy by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
