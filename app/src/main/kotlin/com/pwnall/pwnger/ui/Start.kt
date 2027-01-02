@@ -105,7 +105,7 @@ fun StartPage(profile: Int) {
     // Stopped after this page was saved, the app may have had time to create or restore the identity: another one would
     // replace it.
     var copying by remember { mutableStateOf<Job?>(null) }
-    val busy = core.entering || copying != null
+    val busy = core.busy || copying != null
     // It may be shut again while this page is still fading away, and then it must not offer to make another one.
     val inside = core.session.collectAsStateWithLifecycle().value != null
     LaunchedEffect(busy, inside) {
@@ -176,7 +176,7 @@ fun StartPage(profile: Int) {
     }
 
     fun submit() {
-        if (core.entering || copying != null) return
+        if (core.busy || copying != null) return
         trouble = if (way == Way.Unlock) "" else problem(password.string, again.string)?.let(problems::getValue).orEmpty()
         // Written to since this page came up, by the last work after a logout: that was no new database.
         was = core.stamp
@@ -266,7 +266,7 @@ fun StartPage(profile: Int) {
             }
             // From the last page of the first start the way back is above.
             if (way != Way.Create) Quiet(stringResource(way.other), Modifier.align(Alignment.CenterHorizontally)) {
-                if (core.entering) return@Quiet
+                if (core.busy) return@Quiet
                 if (last) asked = true else {
                     wipe()
                     core.me.step = 0
@@ -291,7 +291,7 @@ fun StartPage(profile: Int) {
             way = if (core.exists) Way.Unlock else Way.Create
         }
     }
-    val back = ::leave.takeIf { !core.entering && if (first) core.me.step > 0 || core.exists || core.previous != null else way == Way.Restore || core.previous != null }
+    val back = ::leave.takeIf { !core.busy && if (first) core.me.step > 0 || core.exists || core.previous != null else way == Way.Restore || core.previous != null }
     BackHandler(back != null, ::leave)
     Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
         // The last quarter is the password and then the words.

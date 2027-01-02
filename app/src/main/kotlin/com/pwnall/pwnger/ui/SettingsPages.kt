@@ -208,7 +208,7 @@ fun NetworkPage() {
         }
         Cards(stringResource(R.string.countries)) {
             Note(stringResource(R.string.countries_about), Modifier.padding(12.dp))
-            Countries(stringResource(R.string.avoid_entry), now.avoidEntry) { set { now -> now.copy(avoidEntry = it) } }
+            Countries(stringResource(R.string.avoid_entry), now.avoidEntry) { set { now -> now.copy(avoidEntry = it(now.avoidEntry)) } }
         }
         Main(stringResource(R.string.save), Modifier.fillMaxWidth(), onClick = ::save)
     }
@@ -647,7 +647,7 @@ fun PasswordPage() {
             val (login, before) = core.logins to core.departures
             val was = finger.on
             var changed = false
-            core.ask(known, Page.Password) { s, now ->
+            core.ask(known) { s, now ->
                 s.changePassword(now, fresh)
                 changed = true
                 // The old password lies under the finger.
@@ -692,7 +692,7 @@ fun DuressPage() {
     fun set(password: String?) = work.run {
         val (finger, mine) = core.finger to core.session.value
         var changed = false
-        core.ask(real.string, Page.Duress) { s, now ->
+        core.ask(real.string) { s, now ->
             s.setDuress(now, password)
             changed = true
             // A finger would open the real messages, and forcing someone to touch is easier than to tell the password.
@@ -727,15 +727,17 @@ fun FarewellPage() {
     val work = remember { Work(core.scope) }
     val real = secret(own = true)
     fun erase() = work.run {
-        val (before, whose) = core.stays to core.profile
-        var right = false
-        core.ask(real.string, Page.Farewell) { s, now ->
-            s.checkPassword(now)
-            right = true
+        core.end {
+            val (before, whose) = core.stays to core.profile
+            var right = false
+            core.ask(real.string, Page.Farewell) { s, now ->
+                s.checkPassword(now)
+                right = true
+            }
+            // Back in the middle is a change of mind. Leaving the program, the logout that comes with the screen going off or a
+            // window that the system makes anew is not.
+            if (right && core.stays == before && core.profile == whose) core.destroy()
         }
-        // Back in the middle is a change of mind. Leaving the program, the logout that comes with the screen going off or a
-        // window that the system makes anew is not.
-        if (right && core.stays == before && core.profile == whose) core.destroy()
     }
     Sheet(stringResource(R.string.farewell), stringResource(R.string.farewell_about)) {
         Warning(stringResource(R.string.farewell_warning))

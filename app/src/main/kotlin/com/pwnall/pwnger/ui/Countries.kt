@@ -49,7 +49,7 @@ fun country(code: String, language: Locale): String {
 /** A line with the chosen countries, under it a list with a search. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun Countries(title: String, chosen: List<String>, change: (List<String>) -> Unit) {
+fun Countries(title: String, chosen: List<String>, change: ((List<String>) -> List<String>) -> Unit) {
     val language = LocalConfiguration.current.locales[0]
     var open by remember { mutableStateOf(false) }
     val names = chosen.map { country(it, language) }
@@ -66,7 +66,7 @@ fun Countries(title: String, chosen: List<String>, change: (List<String>) -> Uni
 private const val SHOWN = 4
 
 @Composable
-private fun Pick(title: String, chosen: List<String>, language: Locale, change: (List<String>) -> Unit, close: () -> Unit) {
+private fun Pick(title: String, chosen: List<String>, language: Locale, change: ((List<String>) -> List<String>) -> Unit, close: () -> Unit) {
     var search by remember { mutableStateOf("") }
     // Those chosen before go first; the one chosen now does not jump away.
     val all = remember(language) {
@@ -85,7 +85,7 @@ private fun Pick(title: String, chosen: List<String>, language: Locale, change: 
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         for (count in listOf(5, 9, 14)) {
                             val on = chosen.containsAll(eyes(count))
-                            FilterChip(on, { if (on) change(chosen - eyes(count).toSet()) else asked = count }, { Text(pluralStringResource(R.plurals.eyes, count, count)) })
+                            FilterChip(on, { if (on) change { it - eyes(count).toSet() } else asked = count }, { Text(pluralStringResource(R.plurals.eyes, count, count)) })
                         }
                     }
                 }
@@ -96,7 +96,7 @@ private fun Pick(title: String, chosen: List<String>, language: Locale, change: 
             items(found, { it.first }) { (code, name) ->
                 val on = code in chosen
                 Row(
-                    Modifier.animateItem().fillMaxWidth().toggleable(on, role = Role.Checkbox) { change(if (it) chosen + code else chosen - code) }.padding(vertical = 12.dp),
+                    Modifier.animateItem().fillMaxWidth().toggleable(on, role = Role.Checkbox) { on -> change { if (on) (it + code).distinct() else it - code } }.padding(vertical = 12.dp),
                     Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
                 ) {
                     Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
@@ -109,7 +109,7 @@ private fun Pick(title: String, chosen: List<String>, language: Locale, change: 
     asked?.let { count ->
         val list = eyes(count).joinToString("\n") { country(it, language) }
         Sure(pluralStringResource(R.plurals.eyes, count, count), stringResource(R.string.eyes_about, list), stringResource(R.string.exclude), { asked = null }) {
-            change((chosen + eyes(count)).distinct())
+            change { (it + eyes(count)).distinct() }
         }
     }
 }

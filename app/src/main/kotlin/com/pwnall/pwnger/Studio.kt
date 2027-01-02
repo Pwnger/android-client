@@ -263,7 +263,10 @@ class Studio(private val app: Application, private val core: Core) {
     /** Our photo for the contacts, or none. In turn: one that is slow to prepare must not undo what was decided after it. */
     fun face(sketch: Sketch?, lost: () -> Unit = {}) = make(OURS, R.string.making, lost = lost, turn = easel, face = true) { s, making ->
         val file = sketch?.let { withContext(Dispatchers.Default) { jpeg(it.render()) } }
-        making.post { s.setPhoto(file) }
+        making.post {
+            s.setPhoto(file)
+            core.forgetAll()
+        }
     }
 
     /** A video as one story or as several, a minute each: all of them or none, or a second try would repeat the first ones. */

@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pwnall.pwnger.EVERY
 import com.pwnall.pwnger.R
 import com.pwnall.pwnger.Talk
 import kotlinx.coroutines.launch
@@ -447,9 +448,10 @@ private fun MemberLine(g: Group, m: Member, leads: Boolean) {
 @Composable
 fun BlockedPage() {
     val core = core
-    val all by remember { core.watch(null) { it.blocked() } }.collectAsStateWithLifecycle(null)
+    val all by remember { core.watch(EVERY) { it.blocked() } }.collectAsStateWithLifecycle(null)
     Sheet(stringResource(R.string.blocked_people), stringResource(R.string.blocked_people_about)) {
         val now = all ?: return@Sheet
+        // shortcut: every row holds its photo, about 1 MiB each; a lazy list when people block hundreds.
         Cards {
             for (who in now) key(who.peer.toList()) {
                 Line(who.name, face = { Face(who, 40.dp) }) {

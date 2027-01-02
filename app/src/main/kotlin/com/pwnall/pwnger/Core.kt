@@ -250,7 +250,7 @@ class Settings(app: Context, private val of: String = "") {
 private const val MINUTE = 60_000L
 
 /** Every chat may have changed. */
-private const val EVERY = 0L
+const val EVERY = 0L
 
 /** The stories have changed, or who sees them. */
 const val TALES = -1L
@@ -427,7 +427,7 @@ class Core(private val app: Application) {
 
     /** Back to the door of the one that was left. */
     fun turnBack() {
-        if (!entering) previous?.let(::move)
+        if (!busy) previous?.let(::move)
     }
 
     private fun move(to: Int) {
@@ -471,6 +471,22 @@ class Core(private val app: Application) {
             say(e.message.orEmpty())
         }
         new
+    }
+
+    /** The account is being deleted, beginning with the password. Until the end nobody enters, and no other profile comes up. */
+    private var ending by mutableStateOf(false)
+
+    /** The entrance is busy with something that must not be disturbed. */
+    val busy get() = entering || ending
+
+    /** All the [work] of deleting the account. Whoever switches the screen off now believes that it is gone: the service stays. */
+    suspend fun end(work: suspend () -> Unit) = checking {
+        ending = true
+        try {
+            work()
+        } finally {
+            ending = false
+        }
     }
 
     /**
@@ -608,13 +624,16 @@ class Core(private val app: Application) {
                 // The name of whoever has gone may stand in the chats that were not read again.
                 if (veils to concealed != before || known != null && gone.isNotEmpty()) stale.trySend(EVERY) else if (all != null) {
                     val first = talks.value == null
+                    // A photo that its owner has taken back stays neither in memory nor on the screen.
+                    val away = faces(talks.value.orEmpty()) - faces(all)
+                    if (away.isNotEmpty()) forgetAll()
                     talks.value = all
                     studio.forget(gone)
                     // A hidden chat is still there and so is its draft, and the last attempt to write it may have failed.
                     if (gone.any { it in pending }) flush()
                     // An invitation may be taken back while the person looks at it.
                     if (pages.last().about in gone) endViewing()
-                    pages.removeAll { it.about in gone || it.target in gone }
+                    pages.removeAll { it.about in gone || it.target in gone || it is Page.Portrait && it.photo.blob in away }
                     // Before the notifications: they are not shown for the page that is open.
                     called?.let(::call)
                     announce(all) { first && changes.value[it] == since[it] }
@@ -1152,12 +1171,14 @@ class Core(private val app: Application) {
         if (from != null && session.value === from) pictures.put(blob to true, still)
     }
 
+    private fun faces(all: List<Talk>) = all.mapNotNull { (it as? Talk.Person)?.contact?.photo?.blob }.toSet()
+
     /** The letter has disappeared: its photo does not stay in memory. */
     fun forget(blob: Long) {
         for (small in listOf(true, false)) pictures.remove(blob to small)
     }
 
-    /** A chat is hidden or deleted. Which pictures were its own nobody has noted: those still needed are read again. */
+    /** Something is hidden or deleted. Which pictures were its own nobody has noted: those still needed are read again. */
     fun forgetAll() = pictures.evictAll()
 
     private fun bitmap(p: Picture): Bitmap {

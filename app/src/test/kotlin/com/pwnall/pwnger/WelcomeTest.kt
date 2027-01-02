@@ -168,8 +168,14 @@ class WelcomeTest : Stage() {
             core.lock()
             core.enterScreen()
         }
+        // The service stays as long as a password is being looked at, and with it the app.
+        var bare = false
+        until("the account is gone") {
+            bare = bare || core.entering && core.checks.value == 0
+            Unit.takeIf { left().isEmpty() }
+        }
+        assertFalse("nothing keeps the app until the end", bare)
         see("Разговор без посредников")
-        assertEquals(emptyList<String>(), left())
         assertNull(core.session.value)
         // The way of the exchange nearby and the number of the profile go too.
         val told = app.getSharedPreferences("settings", 0).all.keys

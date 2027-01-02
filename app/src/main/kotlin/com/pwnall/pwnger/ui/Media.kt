@@ -300,7 +300,12 @@ fun Moving(m: Letter, chat: Long, size: Long, modifier: Modifier = Modifier, bar
         Box(Modifier.size(48.dp), Alignment.Center) {
             if (!m.held || percent > 0) CircularWavyProgressIndicator({ part }, Modifier.matchParentSize())
             Tap(icon, stringResource(label)) {
-                core.tell { if (m.outgoing) it.cancelSending(chat, m.seq) else it.hold(chat, m.seq, !m.held) }
+                core.tell {
+                    if (m.outgoing) {
+                        it.cancelSending(chat, m.seq)
+                        core.forgetAll()
+                    } else it.hold(chat, m.seq, !m.held)
+                }
             }
         }
         if (bare) return@Row

@@ -127,6 +127,8 @@ fun codePicker(typed: () -> Any?, found: (String, Boolean) -> Unit): () -> Unit 
     // A picture from a slow cloud must not take the place of what was chosen after it.
     var reading by remember { mutableStateOf<Job?>(null) }
     val choose = chooser(ScanActivity::class.java) { file ->
+        // Two quick taps may have asked twice.
+        reading?.cancel()
         core.scanned?.let {
             core.scanned = null
             return@chooser found(it, true)

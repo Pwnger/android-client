@@ -315,7 +315,7 @@ fun ChatPage(id: Long, at: Long?) {
     val returned = studio.returned[id]
     LaunchedEffect(returned) { if (returned != null) studio.returned.remove(id)?.let(desk::back) }
     // Or a circle that was playing would go on by itself after a voice.
-    LaunchedEffect(player.turn) { if (player.turn > 0) cinema.pause() }
+    LaunchedEffect(player.turn) { if (player.playing != null) cinema.pause() }
     HushGone(player, id) { cinema.stop() }
     // A recording that has not gone yet is no letter, and it must not sound on either once the chat is hidden.
     LaunchedEffect(Unit) {
@@ -949,7 +949,10 @@ private fun Erase(m: Letter, chat: Long, close: () -> Unit) {
     val post = (talks?.find { it.id == chat } as? Talk.Feed)?.channel?.mine == true
     val about = if (post) R.string.delete_post else if (m.outgoing && m.fate != Fate.DELIVERED) R.string.delete_going else R.string.delete_here_about
     Sure(stringResource(R.string.delete_here), stringResource(about), stringResource(R.string.delete), close) {
-        core.tell { it.removeLetter(chat, m.seq) }
+        core.tell {
+            it.removeLetter(chat, m.seq)
+            core.forgetAll()
+        }
     }
 }
 
