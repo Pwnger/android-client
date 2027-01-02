@@ -54,6 +54,8 @@ class TongueTest : Stage() {
         tap("Через Tor")
         until("a part of both") { session.tongues().all.takeIf { all -> all.size == 2 && all.all { it.got in 1..<it.size && !it.direct } } }
         back()
+        // The page that is leaving lies on top until the end, and "Čeština" stands on it too.
+        gone("Найти язык")
         see("Čeština")
         shot("tongues-half")
         // Under way it may still be asked for another way.

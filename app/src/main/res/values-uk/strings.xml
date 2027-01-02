@@ -709,6 +709,9 @@
     <string name="block_title">Заблокувати цю людину?</string>
     <string name="block_about">Ви більше не бачитимете нічого від цієї людини, навіть у спільних групах. Їй не повідомлять про блокування.</string>
     <string name="person_blocked">Ви заблокували цю людину</string>
+    <string name="blocked_people">Заблоковані</string>
+    <string name="blocked_people_about">Люди, чиїх повідомлень ви не бачите</string>
+    <string name="blocked_people_none">Ви нікого не заблокували</string>
     <string name="report">Поскаржитися</string>
     <string name="report_about">Відкриється ваш поштовий застосунок із листом на нашу адресу. Лист буде надіслано без Tor, і ми побачимо вашу електронну адресу. У нас немає ваших повідомлень, і ми не можемо стерти їх із чужих пристроїв. Тому напишіть, що сталося, і за бажанням додайте зображення.</string>
     <string name="report_write">Написати листа</string>

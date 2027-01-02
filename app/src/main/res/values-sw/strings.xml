@@ -691,6 +691,9 @@
     <string name="block_title">Unataka kumzuia mtu huyu?</string>
     <string name="block_about">Hutaona tena chochote kutoka kwa mtu huyu, hata katika vikundi ambavyo nyote wawili mko ndani yake. Hataarifiwa kuwa umemzuia.</string>
     <string name="person_blocked">Umemzuia mtu huyu</string>
+    <string name="blocked_people">Watu uliowazuia</string>
+    <string name="blocked_people_about">Watu ambao huoni ujumbe wao</string>
+    <string name="blocked_people_none">Hujamzuia mtu yeyote</string>
     <string name="report">Ripoti</string>
     <string name="report_about">Programu yako ya barua pepe itafunguka ikiwa na barua pepe ya kututumia. Itatumwa bila kupitia Tor, na tutaona anwani yako ya barua pepe. Hatuna ujumbe wako na hatuwezi kuufuta kwenye vifaa vya watu wengine. Kwa hiyo, tuandikie kilichotokea na uambatishe picha ukipenda.</string>
     <string name="report_write">Andika barua pepe</string>

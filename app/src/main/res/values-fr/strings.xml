@@ -700,6 +700,9 @@
     <string name="block_title">Bloquer cette personne ?</string>
     <string name="block_about">Vous ne verrez plus rien de ce que cette personne envoie, même dans les groupes que vous avez en commun. Elle ne sera pas informée du blocage.</string>
     <string name="person_blocked">Vous avez bloqué cette personne</string>
+    <string name="blocked_people">Personnes bloquées</string>
+    <string name="blocked_people_about">Personnes dont vous ne voyez pas les messages</string>
+    <string name="blocked_people_none">Vous n’avez bloqué personne</string>
     <string name="report">Signaler</string>
     <string name="report_about">Votre application de messagerie électronique s’ouvrira avec un e-mail qui nous est adressé. Il sera envoyé sans passer par Tor et nous verrons votre adresse e-mail. Nous n’avons pas vos messages et ne pouvons pas les effacer des appareils d’autres personnes. Décrivez-nous donc ce qui s’est passé et joignez une image si vous le souhaitez.</string>
     <string name="report_write">Écrire un e-mail</string>

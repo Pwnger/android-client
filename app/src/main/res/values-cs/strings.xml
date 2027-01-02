@@ -709,6 +709,9 @@
     <string name="block_title">Zablokovat tuto osobu?</string>
     <string name="block_about">Od této osoby už nic neuvidíte, a to ani ve společných skupinách. O zablokování nebude informována.</string>
     <string name="person_blocked">Tuto osobu jste zablokovali</string>
+    <string name="blocked_people">Blokované osoby</string>
+    <string name="blocked_people_about">Lidé, jejichž zprávy nevidíte</string>
+    <string name="blocked_people_none">Nikoho jste nezablokovali</string>
     <string name="report">Nahlásit</string>
     <string name="report_about">Otevře se vaše e-mailová aplikace s e-mailem adresovaným nám. Odešle se bez použití Toru a uvidíme vaši e-mailovou adresu. Vaše zprávy nemáme a nemůžeme je smazat ze zařízení jiných lidí. Napište nám proto, co se stalo, a pokud chcete, přiložte obrázek.</string>
     <string name="report_write">Napsat e-mail</string>

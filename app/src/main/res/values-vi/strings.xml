@@ -682,6 +682,9 @@
     <string name="block_title">Chặn người này?</string>
     <string name="block_about">Bạn sẽ không còn thấy bất cứ nội dung nào người này gửi, kể cả trong các nhóm chung của hai bạn. Người này sẽ không được thông báo về việc bị chặn.</string>
     <string name="person_blocked">Bạn đã chặn người này</string>
+    <string name="blocked_people">Danh sách chặn</string>
+    <string name="blocked_people_about">Những người mà bạn không thấy tin nhắn họ gửi</string>
+    <string name="blocked_people_none">Bạn chưa chặn ai</string>
     <string name="report">Báo cáo</string>
     <string name="report_about">Ứng dụng email của bạn sẽ mở ra với một email gửi cho chúng tôi. Email này sẽ được gửi mà không qua Tor và chúng tôi sẽ thấy địa chỉ email của bạn. Chúng tôi không có tin nhắn của bạn và không thể xóa chúng khỏi thiết bị của người khác. Vì vậy, hãy viết rõ chuyện gì đã xảy ra và đính kèm ảnh nếu bạn muốn.</string>
     <string name="report_write">Viết email</string>

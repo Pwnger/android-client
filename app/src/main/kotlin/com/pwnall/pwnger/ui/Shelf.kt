@@ -107,8 +107,7 @@ fun MediaPage(page: Page.Media) {
     val player = remember { Player(context, scope) }
     DisposableEffect(player) { onDispose { player.stop() } }
     val all by remember { core.watch(page.chat) { it.gallery(page.chat) } }.collectAsStateWithLifecycle(null)
-    // The sound of a letter that is gone must not go on.
-    LaunchedEffect(all) { if (player.playing != null && all?.none { (it.content as? Content.Voice)?.blob == player.playing } == true) player.stop() }
+    HushGone(player, page.chat)
     val pages = rememberPagerState(page.first.ordinal) { Shelf.entries.size }
     // Not in the rows: one that has left the screen would not hear where to save.
     val save = saver()

@@ -682,6 +682,9 @@
     <string name="block_title">屏蔽此人？</string>
     <string name="block_about">你将看不到此人发来的任何内容，在你们共同的群聊中也一样。对方不会收到被屏蔽的通知。</string>
     <string name="person_blocked">你已屏蔽此人</string>
+    <string name="blocked_people">已屏蔽的人</string>
+    <string name="blocked_people_about">你看不到这些人发来的消息</string>
+    <string name="blocked_people_none">你没有屏蔽任何人</string>
     <string name="report">举报</string>
     <string name="report_about">你的邮件应用将打开，显示一封写给我们的邮件。这封邮件不会通过 Tor 发送，我们会看到你的电子邮箱地址。我们没有你的消息，也无法从他人的设备上删除这些消息。请写明发生了什么，也可以附上一张图片。</string>
     <string name="report_write">写邮件</string>

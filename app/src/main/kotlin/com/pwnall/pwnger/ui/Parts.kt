@@ -171,8 +171,10 @@ import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import uniffi.msgr.Address
+import uniffi.msgr.Blocked
 import uniffi.msgr.Content
 import uniffi.msgr.Mark
+import uniffi.msgr.Portrait
 
 val core: Core @Composable get() = LocalContext.current.core
 
@@ -242,25 +244,17 @@ private val tones = listOf(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun Face(talk: Talk, size: Dp, modifier: Modifier = Modifier) {
-    val (back, ink) = tones[(talk.id % tones.size).toInt()]
     val online = (talk as? Talk.Person)?.contact?.online == true
     // The contact appeared: their mark turns around once.
     val turn = remember { Animatable(if (online) 360f else 0f) }
     LaunchedEffect(online) { turn.animateTo(if (online) 360f else 0f, spring(0.6f, 40f)) }
     Box(modifier.size(size).clearAndSetSemantics {}, Alignment.Center) {
-        val shape = faces[(talk.id % faces.size).toInt()].toShape()
-        val photo = (talk as? Talk.Person)?.contact?.photo?.let { picture(it.blob, true)?.getOrNull() }
-        Box(Modifier.fillMaxSize().graphicsLayer { rotationZ = turn.value }.clip(shape).background(back))
-        // Until it is read, the letter stands in for it.
-        if (photo != null) Image(photo, null, Modifier.fillMaxSize().clip(shape), contentScale = ContentScale.Crop, filterQuality = FilterQuality.High)
-        else when (talk) {
-            is Talk.Person -> Text(
-                initial(talk.name),
-                color = ink,
-                style = MaterialTheme.typography.titleLarge.copy(fontSize = MaterialTheme.typography.titleLarge.fontSize * (size / 52.dp)),
-            )
-            is Talk.Crowd -> Glyph(R.drawable.ic_group, Modifier.size(size * 0.46f), tint = ink)
-            is Talk.Feed -> Glyph(R.drawable.ic_campaign, Modifier.size(size * 0.46f), tint = ink)
+        Patch(talk.id, (talk as? Talk.Person)?.contact?.photo, { turn.value }) { ink ->
+            when (talk) {
+                is Talk.Person -> Initial(talk.name, ink, size)
+                is Talk.Crowd -> Glyph(R.drawable.ic_group, Modifier.size(size * 0.46f), tint = ink)
+                is Talk.Feed -> Glyph(R.drawable.ic_campaign, Modifier.size(size * 0.46f), tint = ink)
+            }
         }
         val dot = MaterialTheme.colorScheme.surface
         this@Box.run {
@@ -269,6 +263,30 @@ fun Face(talk: Talk, size: Dp, modifier: Modifier = Modifier) {
             ) { Box(Modifier.size(size / 3.6f).background(dot, CircleShape).padding(size / 26).background(Color(0xFF22B07D), CircleShape)) }
         }
     }
+}
+
+/** Somebody who may be in no chat with us. */
+@Composable
+fun Face(who: Blocked, size: Dp) = Box(Modifier.size(size).clearAndSetSemantics {}, Alignment.Center) {
+    Patch(who.peer.first().toLong() and 0xff, who.photo, { 0f }) { ink -> Initial(who.name, ink, size) }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun Patch(id: Long, photo: Portrait?, turn: () -> Float, sign: @Composable (Color) -> Unit) {
+    val (back, ink) = tones[(id % tones.size).toInt()]
+    val shape = faces[(id % faces.size).toInt()].toShape()
+    val seen = photo?.let { picture(it.blob, true)?.getOrNull() }
+    Box(Modifier.fillMaxSize().graphicsLayer { rotationZ = turn() }.clip(shape).background(back))
+    // Until it is read, the letter stands in for it.
+    if (seen != null) Image(seen, null, Modifier.fillMaxSize().clip(shape), contentScale = ContentScale.Crop, filterQuality = FilterQuality.High)
+    else sign(ink)
+}
+
+@Composable
+private fun Initial(name: String, ink: Color, size: Dp) {
+    val style = MaterialTheme.typography.titleLarge
+    Text(initial(name), color = ink, style = style.copy(fontSize = style.fontSize * (size / 52.dp)))
 }
 
 /** The whole first letter of a name, even if it is an emoji. */

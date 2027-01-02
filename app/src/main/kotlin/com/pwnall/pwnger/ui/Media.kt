@@ -209,6 +209,21 @@ fun PhotoPage(page: Page.Photo) {
     }
 }
 
+/** What has been deleted or has run out of its time must not sound on by itself, off the screen either. */
+@Composable
+fun HushGone(player: Player, chat: Long, also: () -> Unit = {}) {
+    val core = core
+    val heard = player.letter
+    LaunchedEffect(heard) {
+        if (heard == null) return@LaunchedEffect
+        core.here(chat, heard).first { !it }
+        // Something else may have been started meanwhile.
+        if (player.letter != heard) return@LaunchedEffect
+        player.stop()
+        also()
+    }
+}
+
 @Composable
 fun Voice(m: Letter, voice: Content.Voice, chat: Long, player: Player) {
     val core = core

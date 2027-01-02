@@ -98,6 +98,8 @@ sealed interface Page {
     /** A circle for a story. */
     data object Shoot : Page
     data object Audience : Page
+    /** Everybody of whom nothing is shown. */
+    data object Blocked : Page
     /** A list of contacts, or a new one. */
     data class Roster(val id: Long?) : Page
     /** The photo of a contact or our own. */
@@ -302,6 +304,7 @@ private fun Show(page: Page) = when (page) {
     is Page.Viewers -> ViewersPage(page)
     Page.Shoot -> ShootPage()
     Page.Audience -> AudiencePage()
+    Page.Blocked -> BlockedPage()
     is Page.Roster -> RosterPage(page)
     is Page.Portrait -> PortraitPage(page)
     Page.Profile -> ProfilePage()

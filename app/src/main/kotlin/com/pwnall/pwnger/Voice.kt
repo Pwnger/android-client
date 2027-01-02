@@ -15,6 +15,7 @@ import android.media.AudioTrack
 import android.media.MediaRecorder
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -151,7 +152,8 @@ class Player(private val context: Context, private val scope: CoroutineScope) {
     private var job: Job? = null
 
     /** How many sounds were asked for: one that is over must not stop the next. */
-    private var turn = 0
+    var turn by mutableIntStateOf(0)
+        private set
 
     fun stop() {
         job?.cancel()

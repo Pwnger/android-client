@@ -709,6 +709,9 @@
     <string name="block_title">Заблокировать этого человека?</string>
     <string name="block_about">Ничего от этого человека больше не будет видно, в общих группах тоже. Ему об этом не сообщат.</string>
     <string name="person_blocked">Вы заблокировали этого человека</string>
+    <string name="blocked_people">Заблокированные</string>
+    <string name="blocked_people_about">Люди, чьих сообщений вы не видите</string>
+    <string name="blocked_people_none">Вы никого не заблокировали</string>
     <string name="report">Пожаловаться</string>
     <string name="report_about">Откроется ваша почта с письмом нам. Оно пойдёт не через Tor, и мы увидим ваш почтовый адрес. Ваших сообщений у нас нет, и стереть их с чужих устройств мы не можем, поэтому напишите, что случилось, и, если хотите, приложите снимок.</string>
     <string name="report_write">Написать письмо</string>

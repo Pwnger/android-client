@@ -682,6 +682,9 @@
     <string name="block_title">この人をブロックしますか？</string>
     <string name="block_about">共通のグループでも、この人が送ったものは今後一切表示されません。ブロックしたことは相手に通知されません。</string>
     <string name="person_blocked">この人をブロックしています</string>
+    <string name="blocked_people">ブロックした人</string>
+    <string name="blocked_people_about">この人たちからのメッセージは表示されません</string>
+    <string name="blocked_people_none">ブロックした人はいません</string>
     <string name="report">報告</string>
     <string name="report_about">メールアプリが開き、私たち宛てのメール作成画面が表示されます。メールはTorを経由せずに送信されるため、私たちにはあなたのメールアドレスがわかります。私たちはあなたのメッセージを保有しておらず、他の人の端末から削除することもできません。何があったかをお書きください。ご希望であれば画像も添付できます。</string>
     <string name="report_write">メールを作成</string>

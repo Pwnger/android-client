@@ -160,11 +160,12 @@ class WelcomeTest : Stage() {
         screen.waitForIdle()
         assertTrue(left().isNotEmpty())
         type("Пароль", PASSWORD)
-        // Left at once: the page goes with the hidden chats, and what it was told to do is done all the same.
+        // The screen goes off at once and logs out: the page goes too, and what it was told to do is done all the same.
         val again = screen.onNode(hasText("Удалить безвозвратно")).fetchSemanticsNode().config[SemanticsActions.OnClick].action!!
         screen.runOnUiThread {
             assertTrue(again())
             core.leave()
+            core.lock()
             core.enterScreen()
         }
         see("Разговор без посредников")

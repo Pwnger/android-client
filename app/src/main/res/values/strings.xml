@@ -693,6 +693,9 @@
     <string name="block_title">Block this person?</string>
     <string name="block_about">Nothing from them will be shown any more, in common groups either. They are not told about it.</string>
     <string name="person_blocked">You have blocked this person</string>
+    <string name="blocked_people">Blocked</string>
+    <string name="blocked_people_about">People whose messages you do not see</string>
+    <string name="blocked_people_none">You have not blocked anyone</string>
     <string name="report">Report</string>
     <string name="report_about">Your mail app will open with a letter to us. It goes without Tor, and we will see your mail address. We do not have your messages and cannot erase them from other devices, so write what happened, and add a picture if you want.</string>
     <string name="report_write">Write a letter</string>

@@ -691,6 +691,9 @@
     <string name="block_title">इस व्यक्ति को ब्लॉक करें?</string>
     <string name="block_about">अब आपको इस व्यक्ति की भेजी हुई कोई भी चीज़ नहीं दिखेगी, उन ग्रुप में भी नहीं जिनमें आप दोनों हैं। इस व्यक्ति को ब्लॉक किए जाने की सूचना नहीं दी जाएगी।</string>
     <string name="person_blocked">आपने इस व्यक्ति को ब्लॉक कर दिया है</string>
+    <string name="blocked_people">ब्लॉक किए गए लोग</string>
+    <string name="blocked_people_about">जिन लोगों के मैसेज आपको नहीं दिखते</string>
+    <string name="blocked_people_none">आपने किसी को ब्लॉक नहीं किया है</string>
     <string name="report">रिपोर्ट करें</string>
     <string name="report_about">आपका ईमेल ऐप खुलेगा और उसमें हमें भेजने के लिए एक ईमेल तैयार होगा। यह ईमेल Tor के ज़रिए नहीं भेजा जाएगा और हमें आपका ईमेल पता दिखाई देगा। आपके मैसेज हमारे पास नहीं हैं और हम उन्हें दूसरों के डिवाइस से मिटा नहीं सकते। इसलिए लिखें कि क्या हुआ था और चाहें तो एक तस्वीर भी अटैच करें।</string>
     <string name="report_write">ईमेल लिखें</string>

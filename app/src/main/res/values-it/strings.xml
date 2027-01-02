@@ -700,6 +700,9 @@
     <string name="block_title">Bloccare questa persona?</string>
     <string name="block_about">Non vedrai più nulla di ciò che invia questa persona, nemmeno nei gruppi che avete in comune. La persona non verrà avvisata del blocco.</string>
     <string name="person_blocked">Hai bloccato questa persona</string>
+    <string name="blocked_people">Persone bloccate</string>
+    <string name="blocked_people_about">Persone di cui non vedi i messaggi</string>
+    <string name="blocked_people_none">Non hai bloccato nessuno</string>
     <string name="report">Segnala</string>
     <string name="report_about">Si aprirà la tua app di posta con un’email indirizzata a noi. L’email verrà inviata senza passare per Tor e vedremo il tuo indirizzo email. Non abbiamo i tuoi messaggi e non possiamo cancellarli dai dispositivi altrui. Scrivici quindi cos’è successo e, se vuoi, allega un’immagine.</string>
     <string name="report_write">Scrivi un’email</string>

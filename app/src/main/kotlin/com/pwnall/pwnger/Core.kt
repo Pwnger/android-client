@@ -938,11 +938,12 @@ class Core(private val app: Application) {
     }
 
     /** Deletes [chats] and what was not finished in them: with somebody from a common group the same chat may begin again. */
-    fun erase(chats: List<Long>, work: (Session) -> Unit) = scope.launch {
+    fun erase(chats: List<Long>, then: () -> Unit = {}, work: (Session) -> Unit) = scope.launch {
         // After what is being sent: if that does not go, its words come back to the draft.
         if (ask(lane, work) == null) return@launch
         pending.keys.removeAll(chats.toSet())
         forgetAll()
+        then()
     }
 
     /** Not written on every letter, yet leaving the screen and locking do not lose the last letters. */

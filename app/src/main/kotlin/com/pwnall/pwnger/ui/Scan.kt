@@ -126,8 +126,7 @@ fun codePicker(typed: () -> Any?, found: (String, Boolean) -> Unit): () -> Unit 
     val scope = rememberCoroutineScope()
     // A picture from a slow cloud must not take the place of what was chosen after it.
     var reading by remember { mutableStateOf<Job?>(null) }
-    return chooser(ScanActivity::class.java) { file ->
-        reading?.cancel()
+    val choose = chooser(ScanActivity::class.java) { file ->
         core.scanned?.let {
             core.scanned = null
             return@chooser found(it, true)
@@ -144,6 +143,10 @@ fun codePicker(typed: () -> Any?, found: (String, Boolean) -> Unit): () -> Unit 
             if (typed() != before) return@launch
             if (code == null) core.say(words.getString(R.string.no_code_there)) else found(code, false)
         }
+    }
+    return {
+        reading?.cancel()
+        choose()
     }
 }
 

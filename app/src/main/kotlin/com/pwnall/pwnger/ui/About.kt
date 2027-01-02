@@ -53,6 +53,7 @@ import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
@@ -440,6 +441,25 @@ private fun MemberLine(g: Group, m: Member, leads: Boolean) {
         core.tell { it.removeMember(g.id, m.peer) }
     }
     if (blocking) Block({ blocking = false }) { it.blockMember(m.peer, true) }
+}
+
+/** Everybody of whom nothing is shown, and the way back. */
+@Composable
+fun BlockedPage() {
+    val core = core
+    val all by remember { core.watch(null) { it.blocked() } }.collectAsStateWithLifecycle(null)
+    Sheet(stringResource(R.string.blocked_people), stringResource(R.string.blocked_people_about)) {
+        val now = all ?: return@Sheet
+        Cards {
+            for (who in now) key(who.peer.toList()) {
+                Line(who.name, face = { Face(who, 40.dp) }) {
+                    val unblock = stringResource(R.string.unblock)
+                    Quiet(unblock, Modifier.semantics { contentDescription = "$unblock: ${who.name}" }) { core.tell { it.blockMember(who.peer, false) } }
+                }
+            }
+        }
+        Appear(now.isEmpty()) { Note(stringResource(R.string.blocked_people_none)) }
+    }
 }
 
 @Composable

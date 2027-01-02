@@ -727,6 +727,9 @@
     <string name="block_title">حظر هذا الشخص؟</string>
     <string name="block_about">لن ترى بعد الآن أي شيء من هذا الشخص، حتى في المجموعات المشتركة بينكما. لن يتم إبلاغه بأنك حظرته.</string>
     <string name="person_blocked">لقد حظرت هذا الشخص</string>
+    <string name="blocked_people">الأشخاص المحظورون</string>
+    <string name="blocked_people_about">الأشخاص الذين لا ترى رسائلهم</string>
+    <string name="blocked_people_none">لم تحظر أحدا</string>
     <string name="report">إبلاغ</string>
     <string name="report_about">سيفتح تطبيق البريد الإلكتروني لديك وفيه رسالة موجهة إلينا. ستُرسل الرسالة من دون المرور عبر Tor، وسنرى عنوان بريدك الإلكتروني. ليست لدينا رسائلك ولا يمكننا حذفها من أجهزة الآخرين، لذا اكتب لنا ما حدث وأرفق صورة إن أردت.</string>
     <string name="report_write">كتابة رسالة بريد إلكتروني</string>

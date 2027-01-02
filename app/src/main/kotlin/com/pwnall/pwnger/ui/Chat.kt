@@ -315,17 +315,8 @@ fun ChatPage(id: Long, at: Long?) {
     val returned = studio.returned[id]
     LaunchedEffect(returned) { if (returned != null) studio.returned.remove(id)?.let(desk::back) }
     // Or a circle that was playing would go on by itself after a voice.
-    LaunchedEffect(player.playing) { if (player.playing != null) cinema.pause() }
-    val heard = player.letter
-    LaunchedEffect(heard) {
-        if (heard == null) return@LaunchedEffect
-        // It must not sound on by itself.
-        core.here(id, heard).first { !it }
-        // Something else may have been started meanwhile.
-        if (player.letter != heard) return@LaunchedEffect
-        player.stop()
-        cinema.stop()
-    }
+    LaunchedEffect(player.turn) { if (player.turn > 0) cinema.pause() }
+    HushGone(player, id) { cinema.stop() }
     // A recording that has not gone yet is no letter, and it must not sound on either once the chat is hidden.
     LaunchedEffect(Unit) {
         core.talks.first { all -> all != null && all.none { it.id == id } }
@@ -558,6 +549,8 @@ private fun Letters(talk: Talk, player: Player, cinema: Cinema, desk: Desk, cove
     LaunchedEffect(desk.reply) {
         val quoted = desk.reply ?: return@LaunchedEffect
         core.here(talk.id, quoted).first { !it }
+        // Another one may have been chosen meanwhile.
+        if (desk.reply != quoted) return@LaunchedEffect
         desk.reply = null
         // Off the screen it may only have been hidden again.
         if (core.visible.value) core.say(lost)

@@ -162,13 +162,15 @@ fun NetworkPage() {
     DisposableEffect(Unit) { onDispose { if (net != kept) save() } }
     val now = net
     // Made anew while the camera was open, the page may not have read the settings yet.
-    var code by remember { mutableStateOf<String?>(null) }
+    var found by remember { mutableStateOf<Pair<String, Int>?>(null) }
     var typed by remember { mutableIntStateOf(0) }
-    val pick = codePicker({ typed }) { read, _ -> code = read }
-    LaunchedEffect(code, net == null) {
+    val pick = codePicker({ typed }) { read, _ -> found = read to typed }
+    LaunchedEffect(found, net == null) {
         val old = net ?: return@LaunchedEffect
-        val code = code.also { code = null } ?: return@LaunchedEffect
+        val (code, before) = found.also { found = null } ?: return@LaunchedEffect
         when {
+            // What has been put there by hand since then is newer.
+            typed != before -> {}
             code.startsWith("msgrbox:") -> net = old.copy(mailbox = code)
             bridges(code).isNotEmpty() -> {
                 // Line by line: a list in brackets is read only when nothing stands beside it. What is not read yet waits to be corrected.
@@ -178,31 +180,35 @@ fun NetworkPage() {
             else -> core.say(words.getString(R.string.no_code_there))
         }
     }
+    // Of what there is now: two changes may come before the page is drawn again.
+    fun set(change: (Network) -> Network) {
+        net = net?.let(change)
+    }
     val byCode = @Composable { Tap(R.drawable.ic_image, stringResource(R.string.camera_or_gallery), onClick = pick) }
     Sheet(stringResource(R.string.network_settings)) {
         if (now == null) return@Sheet
         Cards(stringResource(R.string.mailbox)) {
             Note(stringResource(R.string.mailbox_about), Modifier.padding(12.dp))
             Field(now.mailbox, stringResource(R.string.mailbox_link), capital = KeyboardCapitalization.None, end = byCode) {
-                net = now.copy(mailbox = it)
+                set { now -> now.copy(mailbox = it) }
                 typed++
             }
-            Toggle(stringResource(R.string.only_mailbox), !now.direct, stringResource(R.string.only_mailbox_about)) { net = now.copy(direct = !it) }
+            Toggle(stringResource(R.string.only_mailbox), !now.direct, stringResource(R.string.only_mailbox_about)) { set { now -> now.copy(direct = !it) } }
         }
         Cards(stringResource(R.string.bridges)) {
             Note(stringResource(R.string.bridges_about), Modifier.padding(12.dp))
             Field(now.bridges, stringResource(R.string.bridges), lines = 3, capital = KeyboardCapitalization.None, end = byCode) {
-                net = now.copy(bridges = it)
+                set { now -> now.copy(bridges = it) }
                 typed++
             }
-            Toggle(stringResource(R.string.only_bridges), now.onlyBridges, stringResource(R.string.only_bridges_about)) { net = now.copy(onlyBridges = it) }
+            Toggle(stringResource(R.string.only_bridges), now.onlyBridges, stringResource(R.string.only_bridges_about)) { set { now -> now.copy(onlyBridges = it) } }
         }
         Cards(stringResource(R.string.cover_title)) {
-            Toggle(stringResource(R.string.cover), now.cover, stringResource(R.string.cover_about)) { net = now.copy(cover = it) }
+            Toggle(stringResource(R.string.cover), now.cover, stringResource(R.string.cover_about)) { set { now -> now.copy(cover = it) } }
         }
         Cards(stringResource(R.string.countries)) {
             Note(stringResource(R.string.countries_about), Modifier.padding(12.dp))
-            Countries(stringResource(R.string.avoid_entry), now.avoidEntry) { net = now.copy(avoidEntry = it) }
+            Countries(stringResource(R.string.avoid_entry), now.avoidEntry) { set { now -> now.copy(avoidEntry = it) } }
         }
         Main(stringResource(R.string.save), Modifier.fillMaxWidth(), onClick = ::save)
     }
@@ -401,13 +407,11 @@ fun SettingsPage() {
             }
             Line(stringResource(R.string.look), stringResource(context.look.title), R.drawable.ic_theater_comedy, { core.go(Page.Looks) })
             Line(stringResource(R.string.duress), stringResource(if (duress) R.string.duress_on else R.string.duress_off), R.drawable.ic_gpp_maybe, { core.go(Page.Duress) })
+            Line(stringResource(R.string.blocked_people), stringResource(R.string.blocked_people_about), R.drawable.ic_block, { core.go(Page.Blocked) })
             Line(stringResource(R.string.drop_hidden), stringResource(R.string.drop_hidden_about), R.drawable.ic_delete, { core.tell { dropping = it.veiled() } })
         }
         dropping?.let { chats -> Sure(stringResource(R.string.drop_hidden), stringResource(R.string.drop_hidden_sure), stringResource(R.string.delete), { dropping = null }) {
-            core.erase(chats) {
-                it.dropHidden(chats)
-                core.say(words.getString(R.string.drop_hidden_done))
-            }
+            core.erase(chats, { core.say(words.getString(R.string.drop_hidden_done)) }) { it.dropHidden(chats) }
         } }
         Cards(stringResource(R.string.seen_by_others)) {
             Line(stringResource(R.string.profile), stringResource(R.string.profile_line), R.drawable.ic_account_circle, { core.go(Page.Profile) })
@@ -643,7 +647,7 @@ fun PasswordPage() {
             val (login, before) = core.logins to core.departures
             val was = finger.on
             var changed = false
-            core.ask(known) { s, now ->
+            core.ask(known, Page.Password) { s, now ->
                 s.changePassword(now, fresh)
                 changed = true
                 // The old password lies under the finger.
@@ -688,7 +692,7 @@ fun DuressPage() {
     fun set(password: String?) = work.run {
         val (finger, mine) = core.finger to core.session.value
         var changed = false
-        core.ask(real.string) { s, now ->
+        core.ask(real.string, Page.Duress) { s, now ->
             s.setDuress(now, password)
             changed = true
             // A finger would open the real messages, and forcing someone to touch is easier than to tell the password.
@@ -723,10 +727,15 @@ fun FarewellPage() {
     val work = remember { Work(core.scope) }
     val real = secret(own = true)
     fun erase() = work.run {
-        val before = core.stays
-        core.ask(real.string, Page.Farewell) { s, now -> s.checkPassword(now) } ?: return@run
-        // Back in the middle is a change of mind. Leaving the program or a window that the system makes anew is not.
-        if (core.stays == before) core.destroy()
+        val (before, whose) = core.stays to core.profile
+        var right = false
+        core.ask(real.string, Page.Farewell) { s, now ->
+            s.checkPassword(now)
+            right = true
+        }
+        // Back in the middle is a change of mind. Leaving the program, the logout that comes with the screen going off or a
+        // window that the system makes anew is not.
+        if (right && core.stays == before && core.profile == whose) core.destroy()
     }
     Sheet(stringResource(R.string.farewell), stringResource(R.string.farewell_about)) {
         Warning(stringResource(R.string.farewell_warning))
