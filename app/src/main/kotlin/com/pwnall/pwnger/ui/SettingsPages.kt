@@ -38,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -162,7 +163,8 @@ fun NetworkPage() {
     val now = net
     // Made anew while the camera was open, the page may not have read the settings yet.
     var code by remember { mutableStateOf<String?>(null) }
-    val pick = codePicker(now?.run { mailbox to bridges }.takeIf { it != kept?.run { mailbox to bridges } }) { read, _ -> code = read }
+    var typed by remember { mutableIntStateOf(0) }
+    val pick = codePicker(typed) { read, _ -> code = read }
     LaunchedEffect(code, net == null) {
         val old = net ?: return@LaunchedEffect
         val code = code.also { code = null } ?: return@LaunchedEffect
@@ -181,12 +183,18 @@ fun NetworkPage() {
         if (now == null) return@Sheet
         Cards(stringResource(R.string.mailbox)) {
             Note(stringResource(R.string.mailbox_about), Modifier.padding(12.dp))
-            Field(now.mailbox, stringResource(R.string.mailbox_link), capital = KeyboardCapitalization.None, end = byCode) { net = now.copy(mailbox = it) }
+            Field(now.mailbox, stringResource(R.string.mailbox_link), capital = KeyboardCapitalization.None, end = byCode) {
+                net = now.copy(mailbox = it)
+                typed++
+            }
             Toggle(stringResource(R.string.only_mailbox), !now.direct, stringResource(R.string.only_mailbox_about)) { net = now.copy(direct = !it) }
         }
         Cards(stringResource(R.string.bridges)) {
             Note(stringResource(R.string.bridges_about), Modifier.padding(12.dp))
-            Field(now.bridges, stringResource(R.string.bridges), lines = 3, capital = KeyboardCapitalization.None, end = byCode) { net = now.copy(bridges = it) }
+            Field(now.bridges, stringResource(R.string.bridges), lines = 3, capital = KeyboardCapitalization.None, end = byCode) {
+                net = now.copy(bridges = it)
+                typed++
+            }
             Toggle(stringResource(R.string.only_bridges), now.onlyBridges, stringResource(R.string.only_bridges_about)) { net = now.copy(onlyBridges = it) }
         }
         Cards(stringResource(R.string.cover_title)) {
@@ -434,15 +442,12 @@ private fun ByFinger(duress: Boolean) {
         if (on) asked = true else finger.forget()
     }
     if (!asked) return
-    val password = secret()
+    val password = secret(own = true)
     val work = rememberWork()
     var wrong by remember { mutableStateOf("") }
     // Whoever comes back is not told of a mistake that was made before.
     LifecycleStartEffect(Unit) {
-        onStopOrDispose {
-            password.clearText()
-            wrong = ""
-        }
+        onStopOrDispose { wrong = "" }
     }
     fun keep() = work.run {
         // Taken once: the field may be edited while it is being checked.
@@ -456,16 +461,19 @@ private fun ByFinger(duress: Boolean) {
                 e.message.orEmpty()
             }
         } ?: return@run
-        if (core.departures == before) wrong = mistake
+        // Whoever is here now may be somebody else, and the finger would be theirs.
+        val here = { core.departures == before && core.visible.value && !core.hidden }
+        if (!here()) return@run
+        wrong = mistake
         if (mistake.isNotEmpty()) return@run
         val settings = core.settings
         try {
-            finger.keep(screen, typed) { core.visible.value && !core.hidden }?.let { core.say(words.getString(it)) }
+            finger.keep(screen, typed, here)?.let { if (here()) core.say(words.getString(it)) }
         } finally {
             // A fingerprint is turned on for the sake of the question at the entrance. Also if the page goes while it is written.
             if (finger.on && settings.askAfter == AppSettings.NEVER) settings.askAfter = 0
         }
-        asked = false
+        if (finger.on || here()) asked = false
     }
     Private()
     if (core.hidden) return
@@ -547,7 +555,7 @@ fun WordsPage() {
     Private()
     val core = core
     val work = rememberWork()
-    val password = secret()
+    val password = secret(own = true)
     var words by remember { mutableStateOf(core.fresh) }
     val screen = LocalActivity.current
     // The same page comes back at once when the system makes the window anew, for another language for instance.
@@ -556,16 +564,13 @@ fun WordsPage() {
     fun show() {
         val before = core.departures
         work.run {
-            val all = core.ask(password.string, late = false) { s, now -> s.words(now) }
+            val all = core.ask(password.string, Page.Words) { s, now -> s.words(now) }
             if (core.departures == before) words = all
         }
     }
     // Asked for by password, they are not there for whoever comes back. The new ones nobody has seen yet.
     if (!first) LifecycleStartEffect(Unit) {
-        onStopOrDispose {
-            words = null
-            password.clearText()
-        }
+        onStopOrDispose { words = null }
     }
     Sheet(stringResource(R.string.words_title), stringResource(R.string.words_about), if (first) { { Steps(4f) } } else null) {
         when (val all = words) {
@@ -618,7 +623,7 @@ fun PasswordPage() {
     Private()
     val core = core
     val words = LocalResources.current
-    val old = secret()
+    val old = secret(own = true)
     val new = secret()
     val again = secret()
     val screen = LocalActivity.current
@@ -674,7 +679,7 @@ fun DuressPage() {
     val words = LocalResources.current
     // The page may be left before the answer comes, and the person still has to know it.
     val work = remember { Work(core.scope) }
-    val real = secret()
+    val real = secret(own = true)
     val new = secret()
     val again = secret()
     val on by produceState(false, core.forced) { value = core.ask { it.hasDuress() } == true }
@@ -715,11 +720,12 @@ fun DuressPage() {
 fun FarewellPage() {
     Private()
     val core = core
-    val work = rememberWork()
-    val real = secret()
+    val work = remember { Work(core.scope) }
+    val real = secret(own = true)
     fun erase() = work.run {
-        core.ask(real.string, late = false) { s, now -> s.checkPassword(now) } ?: return@run
-        core.destroy()
+        core.ask(real.string, Page.Farewell) { s, now -> s.checkPassword(now) } ?: return@run
+        // Back in the middle is a change of mind. A window that the system makes anew is not.
+        if (Page.Farewell in core.pages) core.destroy()
     }
     Sheet(stringResource(R.string.farewell), stringResource(R.string.farewell_about)) {
         Warning(stringResource(R.string.farewell_warning))

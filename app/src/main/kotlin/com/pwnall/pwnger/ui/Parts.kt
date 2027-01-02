@@ -156,6 +156,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import androidx.lifecycle.compose.LifecycleStartEffect
 import com.pwnall.pwnger.Core
 import com.pwnall.pwnger.R
 import com.pwnall.pwnger.Talk
@@ -531,10 +532,14 @@ fun Secret(text: TextFieldState, label: String, modifier: Modifier = Modifier, b
     )
 }
 
-/** A password that is not saved: `rememberTextFieldState` would hand it to the system. Nor is it kept for whoever lifts the curtain. */
+/**
+ * A password that is not saved: `rememberTextFieldState` would hand it to the system. Nor is it kept for whoever lifts the
+ * curtain. The [own] one of the account does not wait for whoever comes back either, whatever the lock is set to.
+ */
 @Composable
-fun secret(): TextFieldState {
+fun secret(own: Boolean = false): TextFieldState {
     val text = remember { TextFieldState() }
+    if (own) LifecycleStartEffect(Unit) { onStopOrDispose { text.clearText() } }
     val covered = core.hidden
     LaunchedEffect(covered) { if (covered) text.clearText() }
     return text

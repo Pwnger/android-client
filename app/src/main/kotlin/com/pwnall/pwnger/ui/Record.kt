@@ -416,10 +416,10 @@ fun Reviewing(review: Review, player: Player, cinema: Cinema, mark: @Composable 
     val core = core
     var bars by remember { mutableStateOf(List(36) { 0f }) }
     LaunchedEffect(review) {
-        // The end of a letter heard before must not take the recording off the player.
-        player.stop()
-        player.letter = null
         if (review.circle) {
+            // The end of a letter heard before must not take the recording off the player.
+            player.stop()
+            player.letter = null
             val clip = core.clip(review.blob)
             review.clip = clip
             review.ms = clip?.ms ?: 0

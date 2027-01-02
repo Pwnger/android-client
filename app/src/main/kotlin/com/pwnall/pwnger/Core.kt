@@ -842,22 +842,25 @@ class Core(private val app: Application) {
     private class Flight(val text: Words) {
         @Volatile
         var gone = false
+
+        /** What is left of a draft by now. */
+        fun rest(all: Words) = if (gone) all.after(text) else all
     }
 
     private val flying = mutableMapOf<Long, Flight>()
 
-    private suspend fun fly(chat: Long, text: Words, send: (Session) -> Unit): Boolean {
-        val flight = Flight(text)
-        flying[chat] = flight
+    /** Without a [text] of its own there is nothing to take out of a draft, and it must not stand in the place of a letter that has one. */
+    private suspend fun fly(chat: Long, text: Words?, send: (Session) -> Unit): Boolean {
+        val flight = text?.let(::Flight)?.also { flying[chat] = it }
         try {
             return ask(lane) {
                 send(it)
-                flight.gone = true
+                flight?.gone = true
                 true
             } != null
         } finally {
             // Also when it is given up: whoever opens the chat waits as long as it is here.
-            flying.remove(chat, flight)
+            if (flight != null) flying.remove(chat, flight)
         }
     }
 
@@ -905,7 +908,7 @@ class Core(private val app: Application) {
         val now = session.value
         // Locked while it waits, the lock would write the emoji after the sticker has gone.
         val held = instead != null && pending.remove(chat, instead)
-        val gone = fly(chat, instead ?: Words("")) { s ->
+        val gone = fly(chat, instead) { s ->
             // The sticker may not go, and by then the lock may have come.
             if (held) store(s, chat, instead)
             s.sendSticker(chat, to, at)
@@ -955,9 +958,14 @@ class Core(private val app: Application) {
 
     private fun flush() {
         val s = session.value ?: return
-        for ((chat, text) in pending.toMap()) scope.launch {
-            // Not written: keep it, the next attempt or the lock will write it.
-            if (withContext(lane) { store(s, chat, text) } && pending[chat] === text) pending.remove(chat)
+        for ((chat, text) in pending.toMap()) {
+            val flight = flying[chat]
+            scope.launch {
+                // Not written: keep it, the next attempt or the lock will write it. Nor is it dropped before it is known whether the
+                // letter has gone: see [send].
+                val written = withContext(lane) { store(s, chat, flight?.rest(text) ?: text) }
+                if (written && chat !in flying && pending[chat] === text) pending.remove(chat)
+            }
         }
     }
 
@@ -1061,10 +1069,10 @@ class Core(private val app: Application) {
     }
 
     /**
-     * The same with a [password] just typed. If it is that of duress, the app goes on with it as after a login. An error that comes
-     * after the person has left is told to whoever is there next only if they have to know it [late].
+     * The same with a [password] just typed. If it is that of duress, the app goes on with it as after a login. An error that
+     * concerns nobody once the person has left the [page] is told only there.
      */
-    suspend fun <T : Any> ask(password: String, late: Boolean = true, work: (Session, String) -> T?): T? {
+    suspend fun <T : Any> ask(password: String, page: Page? = null, work: (Session, String) -> T?): T? {
         val s = session.value ?: return null
         val asked = departures
         // Not in the scope of the page that has asked: it goes with the old database or has gone already.
@@ -1080,7 +1088,7 @@ class Core(private val app: Application) {
         }.await()
         if (session.value !== s) return null
         return done.getOrElse {
-            if (late || departures == asked) trouble(it)
+            if (page == null || departures == asked && pages.last() == page) trouble(it)
             null
         }
     }
@@ -1304,7 +1312,7 @@ class Core(private val app: Application) {
             // The last second of a recording has to reach the chat, but the keys do not wait for ever.
             withTimeoutOrNull(5_000) { closing.joinAll() }
             // What was being sent when the lock came is written down as a draft only if it has not gone.
-            for ((chat, text) in drafts) store(old, chat, sent[chat]?.takeIf { it.gone }?.let { text.after(it.text) } ?: text)
+            for ((chat, text) in drafts) store(old, chat, sent[chat]?.rest(text) ?: text)
             list?.let { (chat, points) -> quietly { old.keepList(chat, points) } }
             // Set a moment ago, the mark may not have been written yet. Without a recording it is of no effect.
             for ((chat, mark) in once) quietly { old.markOnce(chat, mark) }

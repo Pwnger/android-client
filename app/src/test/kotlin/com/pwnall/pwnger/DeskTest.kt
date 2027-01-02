@@ -305,6 +305,18 @@ class DeskTest : Stage() {
         rest = null
         core.scope.launch { rest = core.draft(boris) }
         until("the rest after the lock") { rest?.takeIf { it == Words(", но не то") } }
+        // The same in the database, if the program is left before that and never comes back.
+        rest = null
+        screen.runOnUiThread {
+            core.scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                core.send(boris, null, Words(", но не то"))
+                rest = core.ask(core.lane) { it.draft(boris).words }
+            }
+            core.keepDraft(boris, Words(", но не то, а это"))
+            core.leave()
+            core.enterScreen()
+        }
+        until("the rest in the database") { rest?.takeIf { it == Words(", а это") } }
         core.keepDraft(boris, Words(""))
         // Neither sent nor written, as when the storage is full, the text is kept until the chat itself is deleted.
         var sent: Boolean? = null

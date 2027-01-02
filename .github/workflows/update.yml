@@ -1,13 +1,30 @@
 # Once a week takes the newest core and the tools that scripts download.
+# A release has to be a week old. On other days only a known hole is a reason.
 name: Update
 on:
   schedule:
     - cron: '17 8 * * 1'
+    - cron: '17 8 * * 0,2-6'
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
+  holes:
+    if: github.event.schedule == '17 8 * * 0,2-6'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          command: check advisories
+          manifest-path: core/Cargo.toml
+
   take:
+    needs: holes
+    if: ${{ !cancelled() && needs.holes.result != 'success' }}
     runs-on: ubuntu-24.04
     outputs:
       new: ${{ steps.pack.outputs.new }}
@@ -35,7 +52,7 @@ jobs:
 
   offer:
     needs: take
-    if: needs.take.outputs.new == 'yes'
+    if: ${{ !cancelled() && needs.take.outputs.new == 'yes' }}
     runs-on: ubuntu-24.04
     # It may write here, and so it runs nothing of ours or of the libraries.
     permissions:
@@ -55,8 +72,8 @@ jobs:
           from=$RUNNER_TEMP/update
           git checkout -q -b update
           [ ! -s "$from/update.patch" ] || git apply --index "$from/update.patch"
-          core=$(grep -xE '[0-9a-f]{40}' "$from/core.new")
-          git update-index --cacheinfo "160000,$core,core"
+          commit=$(grep -xE '[0-9a-f]{40}' "$from/core.new")
+          git update-index --cacheinfo "160000,$commit,core"
           git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
             commit -q -m 'Newest core'
           git push -qf origin update
