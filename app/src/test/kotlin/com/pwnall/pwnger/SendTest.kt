@@ -441,6 +441,24 @@ class SendTest : Stage() {
         core.arrived = second
         until("another link") { screen.onAllNodes(hasText(second)).fetchSemanticsNodes().firstOrNull() }
         assertTrue("the name was for another person", screen.onAllNodes(hasText("Вера")).fetchSemanticsNodes().isEmpty())
+
+        // One chat slides away under another that has its draft at hand: only the open one answers for its field.
+        val boris = only.id
+        meet("Вера")
+        val vera = core.session.value!!.contacts().first { it.name == "Вера" }.id
+        fun open(chat: Long) {
+            while (core.pages.size > 1) core.pages.removeAt(core.pages.lastIndex)
+            core.pages.add(Page.Chat(chat))
+        }
+        screen.runOnUiThread { open(boris) }
+        until("the field of the first") { core.editor?.takeIf { it.first == boris } }
+        screen.runOnUiThread {
+            core.giveDraft(vera, Words("и сюда"))
+            open(vera)
+        }
+        see("и сюда")
+        screen.waitForIdle()
+        assertEquals(vera, core.editor?.first)
     }
 
     @Test

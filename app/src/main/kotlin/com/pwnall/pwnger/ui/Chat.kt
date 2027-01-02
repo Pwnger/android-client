@@ -1191,7 +1191,9 @@ private fun Bottom(talk: Talk, player: Player, cinema: Cinema, desk: Desk, take:
     val text = desk.text
     // No writing before the draft is loaded: it would land on top of the typed text.
     var ready by remember { mutableStateOf(false) }
+    var loaded by remember { mutableIntStateOf(-1) }
     LaunchedEffect(talk.id, core.given) {
+        val turn = core.given
         var draft = core.draft(talk.id)
         // Not read: writing now would land on top of it.
         while (draft == null) {
@@ -1201,13 +1203,14 @@ private fun Bottom(talk: Talk, player: Player, cinema: Cinema, desk: Desk, take:
         }
         text.put(draft)
         ready = true
+        loaded = turn
+        snapshotFlow { text.words }.drop(1).collect { core.keepDraft(talk.id, it) }
+    }
+    // While this page slides away, another chat is open already, and that one answers for its own field.
+    if (loaded == core.given && (core.pages.lastOrNull() as? Page.Chat)?.id == talk.id) DisposableEffect(talk.id) {
         val mine = talk.id to { text.words }
         core.editor = mine
-        try {
-            snapshotFlow { text.words }.drop(1).collect { core.keepDraft(talk.id, it) }
-        } finally {
-            if (core.editor === mine) core.editor = null
-        }
+        onDispose { if (core.editor === mine) core.editor = null }
     }
     val start = recording(talk.id)
     val sending = remember { Work(core.scope) }
@@ -1216,9 +1219,9 @@ private fun Bottom(talk: Talk, player: Player, cinema: Cinema, desk: Desk, take:
         // The field is cleared only when the message is in the database.
         val to = desk.reply
         sending.run {
-            if (!core.send(talk.id, to, now)) return@run
+            val flight = core.send(talk.id, to, now) ?: return@run
             if (desk.reply == to) desk.reply = null
-            text.sent(now)
+            text.sent(flight)
         }
     }
     val mark: @Composable () -> Unit = { if (talk !is Talk.Feed) OnceMark(desk.once, R.string.once_voice_about) { desk.once = it; studio.look(talk.id) } }
@@ -1252,10 +1255,10 @@ private fun Bottom(talk: Talk, player: Player, cinema: Cinema, desk: Desk, take:
         val (to, now) = desk.reply to text.words
         // Something else has been typed since it was offered, or it is the second tap of a double one and the emoji has gone.
         if (instead != null && now.text != instead) return@run
-        if (!core.stick(talk.id, to, at, now.takeIf { instead != null })) return@run
+        val flight = core.stick(talk.id, to, at, now.takeIf { instead != null }) ?: return@run
         if (desk.reply == to) desk.reply = null
         // It goes instead of the emoji that has brought it up.
-        if (instead != null) text.sent(now)
+        text.sent(flight)
     }
     Surface(color = MaterialTheme.colorScheme.background) { Column {
         // The keyboard takes its room first: on a phone on its side the rest has to do with what is left.
@@ -1268,7 +1271,7 @@ private fun Bottom(talk: Talk, player: Player, cinema: Cinema, desk: Desk, take:
             var offered by remember { mutableStateOf(fits) }
             if (fits.second.isNotEmpty()) offered = fits
             // None of it must push the field off the screen: where there is little room, its end is seen and the rest can be scrolled to.
-            Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState(Int.MAX_VALUE))) {
+            Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState(), reverseScrolling = true)) {
                 Column(Modifier.heightIn(max = 168.dp).verticalScroll(rememberScrollState())) {
                     for (making in studio.makings) if (making.chat == talk.id) key(making) { Preparing(making) }
                 }

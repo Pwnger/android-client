@@ -94,6 +94,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pwnall.pwnger.After
 import com.pwnall.pwnger.Cinema
+import com.pwnall.pwnger.Core
 import com.pwnall.pwnger.Filmer
 import com.pwnall.pwnger.OURS
 import com.pwnall.pwnger.Player
@@ -327,7 +328,8 @@ private fun Replies(contact: Long, tale: Story, text: TextFieldState, work: Work
     val usual = remember { usualReactions().take(6) }
     fun answer(words: Words, smile: Boolean) = work.run {
         core.ask { it.answerStory(contact, tale.id, words, smile) } ?: return@run
-        if (!smile) text.sent(words)
+        // shortcut: what is typed in place of an answer on its way and begins with the same letters loses them, call `see` if it ever matters
+        if (!smile) text.sent(Core.Flight(words).apply { gone = true })
         if (here) focus.clearFocus()
         core.say(sent)
     }

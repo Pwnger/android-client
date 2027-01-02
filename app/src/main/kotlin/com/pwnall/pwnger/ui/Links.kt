@@ -169,8 +169,8 @@ fun OpenPage(page: Page) {
     }
     if (page == Page.Open) LaunchedEffect(core.arrived) {
         core.arrived?.let {
-            // The name was for another person.
-            if (it != link) name = ""
+            // The name was for another person. Typed before any link, it is for this one.
+            if (link.isNotEmpty() && it != link) name = ""
             put(it)
         }
         core.arrived = null

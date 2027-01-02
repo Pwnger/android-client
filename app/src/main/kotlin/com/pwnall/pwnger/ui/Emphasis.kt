@@ -41,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import com.pwnall.pwnger.Core
 import com.pwnall.pwnger.R
 import com.pwnall.pwnger.core
 import kotlinx.coroutines.launch
@@ -101,9 +102,10 @@ fun Words.after(sent: Words): Words {
     return Words(text.substring(from), marks.filter { it.end > from }.map { it.copy(start = maxOf(it.start - from, 0), end = it.end - from) })
 }
 
-/** [words] have gone. What was typed after them meanwhile stays. */
-fun TextFieldState.sent(words: Words) {
-    if (string.startsWith(words.text)) edit { delete(0, words.text.length) }
+/** The letter has gone. What was typed after it meanwhile stays. */
+fun TextFieldState.sent(flight: Core.Flight) {
+    val left = flight.rest(words).text.length
+    if (left < string.length) edit { delete(0, length - left) }
 }
 
 /** Gives [look] to the selected letters or, if all of them have it already, takes it away. */

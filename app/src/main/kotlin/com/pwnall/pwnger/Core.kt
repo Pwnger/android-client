@@ -876,19 +876,27 @@ class Core(private val app: Application) {
     var editor: Pair<Long, () -> Words>? = null
 
     /** A letter that is just being sent: [gone] says that it is in the database. */
-    private class Flight(val text: Words) {
+    class Flight(private val text: Words) {
         @Volatile
         var gone = false
 
+        @Volatile
+        private var replaced = false
+
+        /** Something else has been typed in its place: that may begin with the same letters later. */
+        fun see(now: Words) {
+            if (!now.text.startsWith(text.text)) replaced = true
+        }
+
         /** What is left of a draft by now. */
-        fun rest(all: Words) = if (gone) all.after(text) else all
+        fun rest(all: Words) = if (gone && !replaced) all.after(text) else all
     }
 
     private val flying = mutableMapOf<Long, Flight>()
 
-    /** Without a [text] of its own there is nothing to take out of a draft, and it must not stand in the place of a letter that has one. */
-    private suspend fun fly(chat: Long, text: Words?, send: (Session) -> Unit): Boolean {
-        val flight = text?.let(::Flight)?.also { flying[chat] = it }
+    /** Without a text of its own there is nothing to take out of a draft, and it must not stand in the place of a letter that has one. */
+    private suspend fun fly(chat: Long, flight: Flight?, send: (Session) -> Unit): Boolean {
+        if (flight != null) flying[chat] = flight
         try {
             return ask(lane) {
                 send(it)
@@ -921,42 +929,44 @@ class Core(private val app: Application) {
 
     /**
      * Sends what has been typed, and with it goes its draft: the one in the database may be older, and it would stay.
-     * `false` — it has not gone, and the draft is still there.
+     * `null` — it has not gone, and the draft is still there.
      */
-    suspend fun send(chat: Long, to: Long?, text: Words): Boolean {
-        val now = session.value
+    suspend fun send(chat: Long, to: Long?, text: Words): Flight? {
+        val (now, flight) = session.value to Flight(text)
         pending.remove(chat)
-        val gone = fly(chat, text) { s ->
+        val gone = fly(chat, flight) { s ->
             store(s, chat, text)
             s.sendText(chat, to, text)
         }
-        if (now == null || session.value !== now) return gone
-        // The storage may be full: then the text is nowhere but in the field.
-        if (gone) settle(chat, text) else pending.putIfAbsent(chat, text)
-        return gone
+        if (now != null && session.value === now) {
+            // The storage may be full: then the text is nowhere but in the field.
+            if (gone) settle(chat, flight) else pending.putIfAbsent(chat, text)
+        }
+        return flight.takeIf { gone }
     }
 
     /** [sent] has gone. The page of the chat may be closed by now, and then nobody else takes it out of what was typed meanwhile. */
-    private fun settle(chat: Long, sent: Words) {
-        val left = pending[chat]?.after(sent) ?: return
+    private fun settle(chat: Long, sent: Flight) {
+        val left = pending[chat]?.let(sent::rest) ?: return
         if (left != pending[chat]) keepDraft(chat, left)
     }
 
     /** Sends a sticker [instead] of the emoji that has brought it up, or beside what has been typed. The emoji goes from the draft with it. */
-    suspend fun stick(chat: Long, to: Long?, at: StickerPlace, instead: Words?): Boolean {
-        val now = session.value
+    suspend fun stick(chat: Long, to: Long?, at: StickerPlace, instead: Words?): Flight? {
+        val (now, flight) = session.value to Flight(instead ?: Words(""))
         // Locked while it waits, the lock would write the emoji after the sticker has gone.
         val held = instead != null && pending.remove(chat, instead)
-        val gone = fly(chat, instead) { s ->
+        val gone = fly(chat, flight.takeIf { instead != null }) { s ->
             // The sticker may not go, and by then the lock may have come.
             if (held) store(s, chat, instead)
             s.sendSticker(chat, to, at)
             // Whatever was typed after the emoji is written after this.
             if (instead != null) store(s, chat, Words(""))
         }
-        if (instead == null || now == null || session.value !== now) return gone
-        if (gone) settle(chat, instead) else if (held) pending.putIfAbsent(chat, instead)
-        return gone
+        if (instead != null && now != null && session.value === now) {
+            if (gone) settle(chat, flight) else if (held) pending.putIfAbsent(chat, instead)
+        }
+        return flight.takeIf { gone }
     }
 
     /** What another program says about its file. One that is silent is not waited for: copying goes on without that, and it can be cancelled. */
@@ -989,6 +999,7 @@ class Core(private val app: Application) {
     fun keepDraft(chat: Long, text: Words) {
         // Nothing typed into a closed database may reach the next one.
         if (session.value == null) return
+        flying[chat]?.see(text)
         pending[chat] = text
         saving?.cancel()
         saving = scope.launch {
@@ -1338,7 +1349,7 @@ class Core(private val app: Application) {
         // What still waits to be told is about these chats. The next ones may be those of the duress password.
         say("")
         endViewing()
-        editor?.let { (chat, read) -> pending[chat] = read() }
+        editor?.let { (chat, read) -> pending[chat] = read().also { flying[chat]?.see(it) } }
         editor = null
         val drafts = pending.toMap()
         val sent = flying.toMap()

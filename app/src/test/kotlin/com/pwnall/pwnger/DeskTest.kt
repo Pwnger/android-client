@@ -57,7 +57,7 @@ class DeskTest : Stage() {
         field.switch(Look.Underline)
         assertEquals(listOf(bold(4, 10)), field.words.marks)
         // What has been typed while the letter was being sent stays, with its look.
-        val sent = field.words
+        val sent = Core.Flight(field.words).apply { gone = true }
         field.edit { append(" и ещё"); selection = TextRange(length - 3, length) }
         field.switch(Look.Bold)
         field.sent(sent)
@@ -319,17 +319,25 @@ class DeskTest : Stage() {
             core.enterScreen()
         }
         until("the rest in the database") { rest?.takeIf { it == Words(", а это") } }
+        // Another text in its place may begin with the same letters, and it stays whole.
+        rest = null
+        core.scope.launch {
+            val sending = async(start = CoroutineStart.UNDISPATCHED) { core.send(boris, null, Words("Но")) }
+            for (typed in listOf("Н", "Но", "Ноябрь")) core.keepDraft(boris, Words(typed))
+            rest = sending.await()?.rest(Words("Ноябрь")).takeIf { it == core.draft(boris) }
+        }
+        until("the other text") { rest?.takeIf { it == Words("Ноябрь") } }
         core.keepDraft(boris, Words(""))
         // Neither sent nor written, as when the storage is full, the text is kept until the chat itself is deleted.
         var sent: Boolean? = null
         var left: String? = null
-        core.scope.launch { sent = core.send(99, null, Words("недописанное")); left = core.draft(99)?.text }
+        core.scope.launch { sent = core.send(99, null, Words("недописанное")) != null; left = core.draft(99)?.text }
         until("not sent and not lost") { left?.takeIf { sent == false && it == "недописанное" } }
         // It may be deleted while the text is still on its way: nothing comes back then.
         val gate = CountDownLatch(1)
         sent = null
         core.scope.launch(core.lane) { gate.await() }
-        core.scope.launch(start = CoroutineStart.UNDISPATCHED) { sent = core.send(99, null, Words("недописанное")) }
+        core.scope.launch(start = CoroutineStart.UNDISPATCHED) { sent = core.send(99, null, Words("недописанное")) != null }
         val erased = core.erase(listOf(99)) {}
         repeat(10) {
             Thread.sleep(20)

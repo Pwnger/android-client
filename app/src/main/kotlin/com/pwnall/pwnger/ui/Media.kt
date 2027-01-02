@@ -86,6 +86,7 @@ import com.pwnall.pwnger.CHATTED
 import com.pwnall.pwnger.Cinema
 import com.pwnall.pwnger.Clip
 import com.pwnall.pwnger.ENTIRE
+import com.pwnall.pwnger.LISTED
 import com.pwnall.pwnger.OURS
 import com.pwnall.pwnger.Player
 import com.pwnall.pwnger.Quality
@@ -120,7 +121,8 @@ fun picture(blob: Long, side: Int = ENTIRE): Result<ImageBitmap>? {
     val core = core
     // With another key alone the state would go on showing the photo before this one.
     return key(blob) {
-        produceState(remember { core.ready(blob, side)?.let { Result.success(it) } }) {
+        // Until the right one is there, a smaller one stands in its place.
+        produceState(remember { core.ready(blob, LISTED)?.let { Result.success(it) } }) {
             value = core.picture(blob, side)?.let { Result.success(it) } ?: Result.failure(IOException())
         }.value
     }
