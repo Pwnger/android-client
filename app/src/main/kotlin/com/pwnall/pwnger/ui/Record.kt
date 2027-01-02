@@ -456,7 +456,8 @@ fun Reviewing(review: Review, player: Player, cinema: Cinema, mark: @Composable 
             }
             val trim = stringResource(R.string.trim)
             // A recording runs from left to right in every language, like the waves above.
-            if (!review.broken && review.ms > 2 * SHORTEST_MS) CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            // It has its place even if there is nothing to cut: the length is known later, and the buttons would move under the finger.
+            if (!review.broken) CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 RangeSlider(
                     review.trim,
                     {
@@ -465,6 +466,7 @@ fun Reviewing(review: Review, player: Player, cinema: Cinema, mark: @Composable 
                         if (review.circle) cinema.cut(review.span)
                     },
                     Modifier.padding(horizontal = 16.dp).semantics { contentDescription = trim },
+                    enabled = review.ms > 2 * SHORTEST_MS,
                 )
             }
         }

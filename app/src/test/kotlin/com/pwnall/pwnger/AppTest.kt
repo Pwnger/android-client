@@ -38,6 +38,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 import uniffi.msgr.Content
+import uniffi.msgr.Fate
 import uniffi.msgr.Standing
 import uniffi.msgr.allSmiles
 
@@ -79,6 +80,13 @@ class AppTest : Stage() {
         shot("words")
         val words = core.fresh!!
         assertEquals(24, words.split(' ').size)
+        // The screen went off before they were written down: they come again.
+        core.lock()
+        see("С возвращением")
+        type("Пароль", PASSWORD)
+        tap("Открыть")
+        see("Слова записаны")
+        assertEquals(words, core.fresh)
         tap("Слова записаны")
         see("Пока никого")
         shot("empty")
@@ -94,6 +102,7 @@ class AppTest : Stage() {
         type("Пароль", PASSWORD)
         tap("Открыть")
         see("Пока никого")
+        assertNull("once is enough", core.fresh)
 
         settings()
         tap("Сменить пароль")
@@ -107,6 +116,80 @@ class AppTest : Stage() {
         see("Пароль изменён")
         // For its few seconds the hint covers the line.
         gone("Пароль изменён")
+        // Left and opened again before the answer: what is typed there now stays.
+        tap("Сменить пароль")
+        type("Старый пароль", "новый пароль 2")
+        type("Новый пароль", "новый пароль 2")
+        type("Новый пароль ещё раз", "новый пароль 2")
+        tap("Сменить")
+        until("being changed") { core.checks.value.takeIf { it == 1 } }
+        back()
+        tap("Сменить пароль")
+        see("Пароль изменён")
+        gone("Пароль изменён")
+        see("Старый пароль")
+        // Out of sight when the answer comes: the page does not wait with the passwords in it.
+        type("Старый пароль", "новый пароль 2")
+        type("Новый пароль", "новый пароль 2")
+        type("Новый пароль ещё раз", "новый пароль 2")
+        tap("Сменить")
+        until("being changed") { core.checks.value.takeIf { it == 1 } }
+        core.leave()
+        until("changed") { core.checks.value.takeIf { it == 0 } }
+        // Longer than a notice lasts.
+        screen.mainClock.advanceTimeBy(10_000)
+        core.enterScreen()
+        gone("Старый пароль")
+        see("Пароль изменён")
+        gone("Пароль изменён")
+        tap("Сменить пароль")
+        // What is typed after the press would go with the page, so it is not taken.
+        type("Старый пароль", "новый пароль 2")
+        type("Новый пароль", "новый пароль 2")
+        type("Новый пароль ещё раз", "новый пароль 2")
+        tap("Сменить")
+        until("being changed") { core.checks.value.takeIf { it == 1 } }
+        type("Новый пароль ещё раз", "поправка")
+        val typed = screen.onAllNodes(hasSetTextAction() and hasText("Новый пароль ещё раз")).fetchSemanticsNodes()
+        typed.forEach { assertEquals("новый пароль 2".length, it.config[SemanticsProperties.EditableText].length) }
+        // Whoever logs out before the answer still hears which password is right now.
+        core.lock()
+        see("С возвращением")
+        see("Пароль изменён")
+        type("Пароль", "новый пароль 2")
+        tap("Открыть")
+        see("Пока никого")
+        settings()
+        // The same if the answer has come under the curtain.
+        val asked = core.settings.askAfter
+        core.settings.askAfter = 0
+        tap("Сменить пароль")
+        type("Старый пароль", "новый пароль 2")
+        type("Новый пароль", "новый пароль 2")
+        type("Новый пароль ещё раз", "новый пароль 2")
+        tap("Сменить")
+        until("being changed") { core.checks.value.takeIf { it == 1 } }
+        core.leave()
+        until("changed") { core.checks.value.takeIf { it == 0 } }
+        core.enterScreen()
+        screen.waitForIdle()
+        assertTrue(core.hidden)
+        core.lock()
+        see("Пароль изменён")
+        core.settings.askAfter = asked
+        type("Пароль", "новый пароль 2")
+        tap("Открыть")
+        see("Пока никого")
+        settings()
+        // A mistake on a page that has been left is nobody's business any more.
+        tap("24 слова")
+        type("Пароль", "не тот пароль")
+        tap("Показать")
+        until("being looked at") { core.checks.value.takeIf { it == 1 } }
+        back()
+        until("looked at") { core.checks.value.takeIf { it == 0 } }
+        screen.waitForIdle()
+        assertTrue(screen.onAllNodes(hasText("Неверный пароль")).fetchSemanticsNodes().isEmpty())
         tap("24 слова")
         type("Пароль", "новый пароль 2")
         tap("Показать")
@@ -265,6 +348,25 @@ class AppTest : Stage() {
         type("Как назвать контакт", "Борис с работы")
         tap("Сохранить")
         until("name") { core.talks.value!!.find { it.name == "Борис с работы" } }
+        // Nothing from a blocked person is shown, until we want it again.
+        tap("Заблокировать")
+        shot("block")
+        see("Ничего от этого человека")
+        tap("Заблокировать")
+        see("Вы заблокировали этого человека")
+        friend.sendText(me, null, "Ты где?")
+        until("it is taken from them") { friend.messages(me, 1).single().takeIf { it.fate == Fate.DELIVERED } }
+        back()
+        shot("blocked")
+        gone("Ты где?")
+        tap("Разблокировать")
+        see("Сообщение")
+        tap("Подробности")
+        tap("Пожаловаться")
+        see("abuse-pwnger@pwn-all.com")
+        shot("report")
+        tap("Написать письмо")
+        assertEquals("mailto:abuse-pwnger@pwn-all.com?subject=Pwnger", shadowOf(app).nextStartedActivity.dataString)
         tap("Удалить контакт")
         shot("sure")
         tap("Удалить")
@@ -353,7 +455,7 @@ class AppTest : Stage() {
         tap("Создать")
         tap("Позвать: Борис")
         val group = until("invitation") { boris.groups().find { it.standing == Standing.INVITED } }
-        see("Ещё не ответили")
+        see("Ещё не в группе")
         boris.joinGroup(group.id, "Борис")
         until("joined") { boris.groups().find { it.standing == Standing.MEMBER } }
         see("2 участника")
@@ -371,6 +473,12 @@ class AppTest : Stage() {
         back()
         tap("Поход")
         tap("Подробности")
+        tap("Заблокировать")
+        see("Ничего от этого человека")
+        tap("Заблокировать")
+        until("blocked in the group") { (core.talks.value!!.first { it.name == "Поход" } as Talk.Crowd).group.members.find { it.blocked } }
+        tap("Разблокировать")
+        gone("Вы заблокировали этого человека")
         tap("Убрать из группы: Борис")
         tap("Убрать")
         until("removed") { boris.groups().find { it.standing == Standing.OUT } }

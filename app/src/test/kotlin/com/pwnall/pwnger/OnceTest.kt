@@ -175,6 +175,8 @@ class OnceTest : Stage() {
         type("Пароль", PASSWORD)
         tap("Открыть")
         tap("Борис")
+        fun place() = screen.onAllNodes(hasContentDescription("Один просмотр")).fetchSemanticsNodes().firstOrNull()?.boundsInRoot
+        val first = until("the waiting recording", ::place)
         until("mark is back") { core.studio.once[only.id]?.takeIf { it } }
         // The last word counts even if the app is locked before it is written down.
         core.studio.once[only.id] = false
@@ -184,6 +186,8 @@ class OnceTest : Stage() {
         tap("Борис")
         assertFalse(until("mark removed") { core.studio.once[only.id] })
         tap("Один просмотр")
+        // What is read later does not push it from under the finger.
+        assertEquals(first, place())
         until("marked again") { core.studio.once[only.id]?.takeIf { it } }
         tap("Отправить")
         val heard = friend.hears(me) { it.once && (it.content as? Content.Voice)?.ready == true }

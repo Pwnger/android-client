@@ -34,11 +34,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -57,9 +57,9 @@ import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.navigation3.ui.NavDisplay
+import com.pwnall.pwnger.Sketch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
-import com.pwnall.pwnger.Sketch
 import uniffi.msgr.Content
 
 /** Screens on top of the conversation list. */
@@ -195,9 +195,9 @@ fun Root() {
     val bar = remember { SnackbarHostState() }
     LaunchedEffect(Unit) {
         core.notices.collectLatest { text ->
-            // Under the curtain nobody would see it.
-            snapshotFlow { core.hidden }.first { !it }
-            bar.showSnackbar(text)
+            // Under the curtain and out of sight nobody would see it.
+            core.visible.first { it }
+            if (text.isNotEmpty()) bar.showSnackbar(text)
         }
     }
     // A link or a file that has brought somebody here waits until the words of a new identity are written down.
@@ -242,14 +242,15 @@ private fun Gate(shut: Int?) {
 @Composable
 private fun Pages() {
     val core = core
-    if (core.session.collectAsStateWithLifecycle().value == null) return
+    val session = core.session.collectAsStateWithLifecycle().value ?: return
     val slide = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
     val size = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
     val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
     val side = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
     fun ahead() = (slideInHorizontally(slide) { side * it / 5 } + fadeIn(fade)) togetherWith (scaleOut(size, 0.94f) + fadeOut(fade))
     fun back(): ContentTransform = (scaleIn(size, 0.94f) + fadeIn(fade)) togetherWith (slideOutHorizontally(slide) { side * it / 5 } + fadeOut(fade))
-    NavDisplay(
+    // What the system has kept of the pages of an earlier login says nothing about this one: the same numbers may mean others.
+    key(session) { NavDisplay(
         backStack = core.pages,
         onBack = core::back,
         entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator()),
@@ -258,7 +259,7 @@ private fun Pages() {
         // The screen shrinks under the finger: you see where you will return.
         predictivePopTransitionSpec = { fadeIn(fade) togetherWith (scaleOut(size, 0.86f) + fadeOut(fade)) },
         entryProvider = { page -> NavEntry(page) { Firm(it) } },
-    )
+    ) }
 }
 
 /**

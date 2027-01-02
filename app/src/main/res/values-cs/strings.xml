@@ -193,7 +193,7 @@
     <string name="no_camera">Kamera není k dispozici</string>
     <string name="no_code_there">Na obrázku není žádný vhodný kód</string>
     <string name="no_mic">Mikrofon není k dispozici</string>
-    <string name="not_answered">Zatím bez odpovědi</string>
+    <string name="not_answered">Zatím nejsou ve skupině</string>
     <string name="nothing_to_paste">Ve schránce není nic vhodného k vložení</string>
     <string name="notify">Upozorňovat na nové zprávy</string>
     <string name="notify_about">Jména a text zpráv v oznámeních vidí samotný Android i aplikace s přístupem k oznámením.</string>
@@ -201,7 +201,7 @@
     <string name="not_member">Už nejste ve skupině</string>
     <string name="not_met">Navazování spojení</string>
     <string name="no_browser">V telefonu není žádná aplikace k otevírání odkazů</string>
-    <string name="no_screen">Tato obrazovka nastavení není v telefonu k dispozici</string>
+    <string name="no_screen">Na tomto telefonu to není čím otevřít</string>
     <string name="locked_again">Aplikace byla minimalizována. Zadejte heslo</string>
     <string name="no_transport">Toto sestavení nepodporuje tyto typy mostů: %s</string>
     <string name="off">Vypnuto</string>
@@ -704,4 +704,12 @@
     <string name="translated">Přeloženo</string>
     <string name="show_original">Zobrazit originál</string>
     <string name="size_of">%1$s z %2$s</string>
+    <string name="block">Zablokovat</string>
+    <string name="unblock">Odblokovat</string>
+    <string name="block_title">Zablokovat tuto osobu?</string>
+    <string name="block_about">Od této osoby už nic neuvidíte, a to ani ve společných skupinách. O zablokování nebude informována.</string>
+    <string name="person_blocked">Tuto osobu jste zablokovali</string>
+    <string name="report">Nahlásit</string>
+    <string name="report_about">Otevře se vaše e-mailová aplikace s e-mailem adresovaným nám. Odešle se bez použití Toru a uvidíme vaši e-mailovou adresu. Vaše zprávy nemáme a nemůžeme je smazat ze zařízení jiných lidí. Napište nám proto, co se stalo, a pokud chcete, přiložte obrázek.</string>
+    <string name="report_write">Napsat e-mail</string>
 </resources>

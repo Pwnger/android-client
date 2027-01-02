@@ -118,7 +118,9 @@ class Cinema(context: Context, session: Session, private val scope: CoroutineSco
         player.playWhenReady = play
     }
 
-    fun toggle() = if (player.isPlaying) player.pause() else player.play()
+    fun toggle() {
+        if (!closed) if (player.isPlaying) player.pause() else player.play()
+    }
 
     fun play() {
         if (now != null && !closed) player.play()
@@ -129,12 +131,14 @@ class Cinema(context: Context, session: Session, private val scope: CoroutineSco
     }
 
     fun seek(to: Long) {
+        if (closed) return
         player.seekTo(to)
         ms = to
     }
 
     /** Plays only this part from now on and shows the edge that has just been moved. */
     fun cut(to: LongRange) {
+        if (closed) return
         val edge = if (to.first != part.first) to.first else to.last
         part = to
         player.pause()
@@ -143,13 +147,14 @@ class Cinema(context: Context, session: Session, private val scope: CoroutineSco
 
     /** Playing from the end of the part starts it again. */
     fun replay() {
+        if (closed) return
         if (ms >= part.last || ms < part.first) seek(part.first)
         player.play()
     }
 
     /** Something in the effects has changed. While the video plays, the next frame shows it by itself. */
     fun redraw() {
-        if (!player.isPlaying) player.setVideoEffects(VideoFrameProcessor.REDRAW)
+        if (!closed && !player.isPlaying) player.setVideoEffects(VideoFrameProcessor.REDRAW)
     }
 
     fun show(view: TextureView) {
@@ -172,6 +177,7 @@ class Cinema(context: Context, session: Session, private val scope: CoroutineSco
         if (closed) return
         closed = true
         follow?.cancel()
+        now = null
         if (made.isInitialized()) player.release()
     }
 }

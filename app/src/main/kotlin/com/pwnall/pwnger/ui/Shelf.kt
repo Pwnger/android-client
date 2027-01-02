@@ -110,6 +110,8 @@ fun MediaPage(page: Page.Media) {
     // The sound of a letter that is gone must not go on.
     LaunchedEffect(all) { if (player.playing != null && all?.none { (it.content as? Content.Voice)?.blob == player.playing } == true) player.stop() }
     val pages = rememberPagerState(page.first.ordinal) { Shelf.entries.size }
+    // Not in the rows: one that has left the screen would not hear where to save.
+    val save = saver()
     Scaffold(topBar = {
         Column {
             TopAppBar({ Text(stringResource(R.string.sent_here)) }, navigationIcon = { Tap(R.drawable.ic_arrow_back, stringResource(R.string.back), onClick = core::back) })
@@ -125,7 +127,7 @@ fun MediaPage(page: Page.Media) {
             if (shelf == Shelf.Photos || shelf == Shelf.Videos) LazyVerticalGrid(GridCells.Adaptive(112.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 items(here, { it.seq }) { Tile(it, page.chat, Modifier.animateItem()) }
             } else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(here, { it.seq }) { Kept(it, page.chat, player, Modifier.animateItem()) }
+                items(here, { it.seq }) { Kept(it, page.chat, player, save, Modifier.animateItem()) }
             }
         }
     }
@@ -171,8 +173,7 @@ private fun Tile(m: Letter, chat: Long, modifier: Modifier) {
 
 /** A voice with its bars, or a file. */
 @Composable
-private fun Kept(m: Letter, chat: Long, player: Player, modifier: Modifier) = Surface(modifier.fillMaxWidth(), MaterialTheme.shapes.large, MaterialTheme.colorScheme.surfaceContainerLow) {
-    val save = saver()
+private fun Kept(m: Letter, chat: Long, player: Player, save: (Content) -> Unit, modifier: Modifier) = Surface(modifier.fillMaxWidth(), MaterialTheme.shapes.large, MaterialTheme.colorScheme.surfaceContainerLow) {
     Column(Modifier.padding(8.dp)) {
         when (val what = m.content) {
             is Content.Voice -> if (what.ready) Voice(m, what, chat, player) else Moving(m, chat, 0)

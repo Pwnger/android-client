@@ -18,7 +18,7 @@ const val SHORTEST_MS = 500L
 enum class After { Keep, Send, Drop }
 
 /** What goes along with a recording: the letter it answers and the mark for one viewing. */
-class Along(val reply: Letter?, val once: Boolean)
+class Along(val reply: Long?, val once: Boolean)
 
 /** A recording in progress. It lies in the chat as a draft from its first second, so nothing can lose it. */
 abstract class Take(val session: Session, val chat: Long) {
@@ -49,6 +49,9 @@ abstract class Take(val session: Session, val chat: Long) {
 
     /** It goes for one viewing: kept here when the database closes before the recording has been written to the end. */
     var once = false
+
+    /** The first of it lies in the chat: what was chosen for it by then has to be written there too. */
+    var begun: () -> Unit = {}
 
     /** Lives longer than the screen: what is recorded has to be written to the end. */
     var job: Job? = null

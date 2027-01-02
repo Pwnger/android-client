@@ -7,6 +7,7 @@ import com.pwnall.pwnger.ui.Page
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -256,6 +257,11 @@ class TaleTest : Stage() {
         tap("Сохранить")
         until("line at the contact") { friend.contacts().single().takeIf { it.about == "Читаю по ночам" && it.calls == "Аня" } }
         see("Осталось знаков: 50")
+        // What is typed lives through the system taking the screen away, but not through a logout.
+        type("О себе", "Ещё не решил")
+        screen.activityRule.scenario.recreate()
+        see("Ещё не решил")
+        assertEquals("Ещё не решил", core.studio.about)
         // Longer than it may be: what does not fit is not typed.
         type("О себе", "д".repeat(65))
         see("Осталось знаков: 0")
@@ -269,6 +275,8 @@ class TaleTest : Stage() {
         tap("Убрать фото")
         until("photo removed") { (friend.contacts().single().photo == null).takeIf { it } }
         gone("Фото поставлено")
+        core.lock()
+        assertNull(core.studio.about)
     }
 
     @Test
@@ -278,6 +286,8 @@ class TaleTest : Stage() {
         assertEquals(listOf(0L..60_000L, 60_000L..61_000L), slices(61_000))
         assertEquals(listOf(0L..60_000L, 60_000L..120_000L, 120_000L..150_000L), slices(150_000))
         assertFalse(slices(0).isEmpty())
+        // A damaged file may say anything about its length.
+        assertEquals(Int.MAX_VALUE, stories(Long.MAX_VALUE))
         assertEquals("twice as much came out", 240_000, lighter(600_000, 2_000, 1_000))
         assertEquals("the least one is tried too", 100_000, lighter(120_000, 1_001, 1_000))
         val rates = mutableListOf<Int>()

@@ -193,7 +193,7 @@
     <string name="no_camera">カメラを利用できません</string>
     <string name="no_code_there">画像内に利用できるコードが見つかりません</string>
     <string name="no_mic">マイクを使用できません</string>
-    <string name="not_answered">返信待ち</string>
+    <string name="not_answered">グループに未参加</string>
     <string name="nothing_to_paste">クリップボードに貼り付けられるものがありません</string>
     <string name="notify">新着メッセージを通知</string>
     <string name="notify_about">Android自体と、通知へのアクセス権を持つアプリは、通知に含まれる名前と本文を読み取れます。</string>
@@ -201,7 +201,7 @@
     <string name="not_member">現在、このグループのメンバーではありません。</string>
     <string name="not_met">まだ接続されていません。</string>
     <string name="no_browser">このスマートフォンにはリンクを開けるアプリがありません</string>
-    <string name="no_screen">このスマートフォンには該当する設定画面がありません</string>
+    <string name="no_screen">この端末にはこれを開く機能がありません</string>
     <string name="locked_again">アプリがバックグラウンドに移動しました。パスワードを入力してください</string>
     <string name="no_transport">このビルドでは次の種類のブリッジに対応していません：%s</string>
     <string name="off">オフ</string>
@@ -677,4 +677,12 @@
     <string name="translated">翻訳済み</string>
     <string name="show_original">原文を表示</string>
     <string name="size_of">%1$s／%2$s</string>
+    <string name="block">ブロック</string>
+    <string name="unblock">ブロックを解除</string>
+    <string name="block_title">この人をブロックしますか？</string>
+    <string name="block_about">共通のグループでも、この人が送ったものは今後一切表示されません。ブロックしたことは相手に通知されません。</string>
+    <string name="person_blocked">この人をブロックしています</string>
+    <string name="report">報告</string>
+    <string name="report_about">メールアプリが開き、私たち宛てのメール作成画面が表示されます。メールはTorを経由せずに送信されるため、私たちにはあなたのメールアドレスがわかります。私たちはあなたのメッセージを保有しておらず、他の人の端末から削除することもできません。何があったかをお書きください。ご希望であれば画像も添付できます。</string>
+    <string name="report_write">メールを作成</string>
 </resources>

@@ -125,7 +125,7 @@ fun Points(m: Letter, list: Listed, chat: Long, may: Boolean, hold: () -> Unit) 
             Row(
                 Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
                     .combinedClickable(enabled = may, onLongClickLabel = stringResource(R.string.actions), onLongClick = hold) { core.tell { it.tick(chat, m.seq, i, !mine) } }
-                    .semantics { role = Role.Checkbox; toggleableState = ToggleableState(people.isNotEmpty()) }
+                    .semantics { role = Role.Checkbox; toggleableState = ToggleableState(mine) }
                     .heightIn(min = 44.dp).padding(horizontal = 4.dp, vertical = 6.dp),
                 Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
             ) {

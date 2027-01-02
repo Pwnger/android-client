@@ -41,8 +41,11 @@ class Finger(private val app: Context, private val name: String) {
     var on by mutableStateOf(file.exists())
         private set
 
-    /** Saves the password. `null` means success, otherwise what got in the way. */
-    suspend fun keep(screen: Activity, password: String): Int? {
+    /**
+     * Saves the password. `null` means success, otherwise what got in the way. [may] is asked once more when the key is ready,
+     * as in [password].
+     */
+    suspend fun keep(screen: Activity, password: String, may: () -> Boolean): Int? {
         val lock = try {
             withContext(Dispatchers.IO) { Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()) } }
         } catch (_: GeneralSecurityException) {
@@ -52,6 +55,7 @@ class Finger(private val app: Context, private val name: String) {
         } catch (_: IllegalStateException) {
             return R.string.finger_none
         }
+        if (!may()) return R.string.finger_off
         val open = confirm(screen, lock, R.string.cancel) ?: return R.string.finger_failed
         val secret = password.toByteArray()
         try {
@@ -60,6 +64,8 @@ class Finger(private val app: Context, private val name: String) {
                 val half = File(file.path + ".new")
                 half.writeBytes(open.iv + open.doFinal(secret))
                 if (!half.renameTo(file)) throw IOException()
+                // Here: whoever closes the page now cancels all that follows.
+                on = true
             }
         } catch (_: GeneralSecurityException) {
             return R.string.finger_failed
@@ -71,15 +77,14 @@ class Finger(private val app: Context, private val name: String) {
         } finally {
             secret.fill(0)
         }
-        on = true
         return null
     }
 
     /**
      * The password after a fingerprint; whoever asked for it must wipe it. Without a fingerprint `null`; if the key is gone,
-     * `on` turns off.
+     * `on` turns off. [may] is asked once more when the key is ready: that takes time on some phones.
      */
-    suspend fun password(screen: Activity): ByteArray? {
+    suspend fun password(screen: Activity, may: () -> Boolean): ByteArray? {
         val (cipher, sealed) = try {
             withContext(Dispatchers.IO) {
                 val all = file.readBytes()
@@ -98,6 +103,7 @@ class Finger(private val app: Context, private val name: String) {
             // The secure hardware is busy or failing: the key is most likely intact.
             return null
         }
+        if (!may()) return null
         val open = confirm(screen, cipher, R.string.by_password) ?: return null
         return try {
             withContext(Dispatchers.IO) { open.doFinal(sealed) }

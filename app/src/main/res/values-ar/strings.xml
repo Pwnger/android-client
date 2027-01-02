@@ -193,7 +193,7 @@
     <string name="no_camera">الكاميرا غير متاحة</string>
     <string name="no_code_there">لا يوجد رمز مناسب في الصورة</string>
     <string name="no_mic">الميكروفون غير متاح</string>
-    <string name="not_answered">لم يصل رد بعد</string>
+    <string name="not_answered">لم ينضموا إلى المجموعة بعد</string>
     <string name="nothing_to_paste">لا يوجد في الحافظة ما يصلح للصق</string>
     <string name="notify">الإشعار بالرسائل الجديدة</string>
     <string name="notify_about">يمكن لنظام Android نفسه وللتطبيقات التي لديها إذن بالوصول إلى الإشعارات الاطلاع على الأسماء والنصوص الواردة فيها.</string>
@@ -201,7 +201,7 @@
     <string name="not_member">لم تعد عضوا في المجموعة</string>
     <string name="not_met">لم يتم الاتصال بعد</string>
     <string name="no_browser">لا يوجد على هذا الهاتف تطبيق لفتح الروابط</string>
-    <string name="no_screen">شاشة الإعدادات هذه غير متوفرة على هذا الهاتف</string>
+    <string name="no_screen">لا توجد وسيلة لفتح هذا على هذا الهاتف</string>
     <string name="locked_again">تم تصغير التطبيق. أدخل كلمة المرور</string>
     <string name="no_transport">لا يدعم هذا الإصدار هذه الأنواع من الجسور: %s</string>
     <string name="off">متوقف</string>
@@ -722,4 +722,12 @@
     <string name="translated">تمت الترجمة</string>
     <string name="show_original">عرض النص الأصلي</string>
     <string name="size_of">\u200f%1$s من %2$s</string>
+    <string name="block">حظر</string>
+    <string name="unblock">إلغاء الحظر</string>
+    <string name="block_title">حظر هذا الشخص؟</string>
+    <string name="block_about">لن ترى بعد الآن أي شيء من هذا الشخص، حتى في المجموعات المشتركة بينكما. لن يتم إبلاغه بأنك حظرته.</string>
+    <string name="person_blocked">لقد حظرت هذا الشخص</string>
+    <string name="report">إبلاغ</string>
+    <string name="report_about">سيفتح تطبيق البريد الإلكتروني لديك وفيه رسالة موجهة إلينا. ستُرسل الرسالة من دون المرور عبر Tor، وسنرى عنوان بريدك الإلكتروني. ليست لدينا رسائلك ولا يمكننا حذفها من أجهزة الآخرين، لذا اكتب لنا ما حدث وأرفق صورة إن أردت.</string>
+    <string name="report_write">كتابة رسالة بريد إلكتروني</string>
 </resources>

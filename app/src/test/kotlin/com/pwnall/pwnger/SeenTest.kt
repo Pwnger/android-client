@@ -67,6 +67,8 @@ class SeenTest {
         assertFalse("the person has gone up", five.follows(4, 4))
         assertFalse("deep in a long letter", five.follows(5, Int.MAX_VALUE))
         assertTrue("our own letter, though another has come right after it", five.follows(2, 40))
+        val pinned = rows((1L..5L).map { letter(it).copy(outgoing = it == 5L, content = if (it == 5L) Content.Pinned(1, true) else letter(it).content) })
+        assertFalse("we have pinned an old one and look at it", pinned.follows(4, 40))
         assertFalse("the letters after our old one have disappeared", rows((1L..3L).map { letter(it).copy(outgoing = it == 3L) }).follows(4, 40))
         assertFalse("too many have come to find the place", rows((5L..9L).map(::letter)).follows(1, 4))
     }

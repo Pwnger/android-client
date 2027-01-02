@@ -18,6 +18,7 @@ import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -89,6 +90,7 @@ import com.pwnall.pwnger.R
 import com.pwnall.pwnger.blobUri
 import com.pwnall.pwnger.blurred
 import com.pwnall.pwnger.slices
+import com.pwnall.pwnger.stories
 import com.pwnall.pwnger.storySize
 import com.pwnall.pwnger.waves
 import java.io.IOException
@@ -224,7 +226,8 @@ fun Voice(m: Letter, voice: Content.Voice, chat: Long, player: Player) {
         }
         Column {
             Waves(bars, { if (on) player.progress else 0f }, Modifier.size(170.dp, 30.dp))
-            Row(Modifier.width(170.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            // With large letters, or when somebody has not got it, the time goes to the next line.
+            FlowRow(Modifier.width(170.dp), Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
                 Text(length(voice.ms), style = MaterialTheme.typography.labelSmall)
                 Foot(m, Modifier)
             }
@@ -466,7 +469,7 @@ fun PreparePage(page: Page.Prepare) {
         }
         Controls(cinema, now.ms)
         if (tale) {
-            val count = slices(now.ms).size
+            val count = stories(now.ms)
             Note((if (count > 1) pluralStringResource(R.plurals.story_parts, count, count) + "\n" else "") + stringResource(R.string.story_size, size(storySize(now))))
             val room = free
             Warning(if (room != null && count > room) stringResource(R.string.story_many, room.coerceAtLeast(0)) else null)

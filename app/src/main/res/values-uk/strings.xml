@@ -193,7 +193,7 @@
     <string name="no_camera">Камера недоступна</string>
     <string name="no_code_there">На зображенні немає відповідного коду</string>
     <string name="no_mic">Мікрофон недоступний</string>
-    <string name="not_answered">Ще не відповіли</string>
+    <string name="not_answered">Ще не в групі</string>
     <string name="nothing_to_paste">У буфері обміну немає нічого, що можна вставити</string>
     <string name="notify">Сповіщати про нові повідомлення</string>
     <string name="notify_about">Імена й текст у сповіщеннях бачать і сам Android, і застосунки з доступом до сповіщень.</string>
@@ -201,7 +201,7 @@
     <string name="not_member">Ви більше не в групі</string>
     <string name="not_met">Ще знайомимося</string>
     <string name="no_browser">На цьому телефоні немає застосунку для відкриття посилань</string>
-    <string name="no_screen">На цьому телефоні немає такого екрана налаштувань</string>
+    <string name="no_screen">На цьому телефоні немає чим це відкрити</string>
     <string name="locked_again">Застосунок згорнуто. Введіть пароль</string>
     <string name="no_transport">Ця збірка не підтримує такі мости: %s</string>
     <string name="off">Вимкнено</string>
@@ -704,4 +704,12 @@
     <string name="translated">Перекладено</string>
     <string name="show_original">Показати оригінал</string>
     <string name="size_of">%1$s із %2$s</string>
+    <string name="block">Заблокувати</string>
+    <string name="unblock">Розблокувати</string>
+    <string name="block_title">Заблокувати цю людину?</string>
+    <string name="block_about">Ви більше не бачитимете нічого від цієї людини, навіть у спільних групах. Їй не повідомлять про блокування.</string>
+    <string name="person_blocked">Ви заблокували цю людину</string>
+    <string name="report">Поскаржитися</string>
+    <string name="report_about">Відкриється ваш поштовий застосунок із листом на нашу адресу. Лист буде надіслано без Tor, і ми побачимо вашу електронну адресу. У нас немає ваших повідомлень, і ми не можемо стерти їх із чужих пристроїв. Тому напишіть, що сталося, і за бажанням додайте зображення.</string>
+    <string name="report_write">Написати листа</string>
 </resources>

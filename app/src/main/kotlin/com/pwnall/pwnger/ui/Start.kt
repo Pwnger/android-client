@@ -47,6 +47,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -66,8 +67,15 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.launch
 import com.pwnall.pwnger.R
+import java.io.IOException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 
 private const val SHORTEST = 8
 
@@ -95,7 +103,8 @@ fun StartPage(profile: Int) {
     var was by rememberSaveable { mutableLongStateOf(core.stamp) }
     // Stopped after this page was saved, the app may have had time to create or restore the identity: another one would
     // replace it.
-    val busy = core.entering
+    var copying by remember { mutableStateOf<Job?>(null) }
+    val busy = core.entering || copying != null
     // It may be shut again while this page is still fading away, and then it must not offer to make another one.
     val inside = core.session.collectAsStateWithLifecycle().value != null
     LaunchedEffect(busy, inside) {
@@ -115,6 +124,7 @@ fun StartPage(profile: Int) {
     val pick = rememberErrand(ActivityResultContracts.OpenDocument()) { if (it != null) copy = it }
     val locked = stringResource(R.string.locked_again)
     val welcome = stringResource(R.string.restored)
+    val unread = stringResource(R.string.file_failed)
     val shake = remember { Animatable(0f) }
     val several = remember { core.profiles.any { it != profile } }
     val problems = mapOf(
@@ -124,6 +134,7 @@ fun StartPage(profile: Int) {
 
     /** What was typed for one way is not carried over into another, nor kept once it has done its work. */
     fun wipe() {
+        copying?.cancel()
         password.clearText()
         again.clearText()
         words = ""
@@ -140,16 +151,40 @@ fun StartPage(profile: Int) {
         way = Way.Unlock
     }
 
+    /** Before the door is shut behind the person: a cloud may be silent for ever, and whoever gives it up is free to go. */
+    suspend fun restore(): Result<Unit> {
+        val near = try {
+            copying = currentCoroutineContext().job
+            copy?.let { core.near(it) }
+        } catch (e: IOException) {
+            return Result.failure(Exception(unread, e))
+        } finally {
+            copying = null
+        }
+        // Opened by a fingerprint meanwhile.
+        if (core.entering || core.session.value != null) {
+            near?.delete()
+            return Result.success(Unit)
+        }
+        return core.create(password.string, words, near).onSuccess { if (near != null) core.say(welcome) }
+    }
+
     fun submit() {
-        if (core.entering) return
+        if (core.entering || copying != null) return
         trouble = if (way == Way.Unlock) "" else problem(password.string, again.string)?.let(problems::getValue).orEmpty()
-        scope.launch {
+        // Written to since this page came up, by the last work after a logout: that was no new database.
+        was = core.stamp
+        // At once: the keyboard and the button may both ask for it, and only the first one is to be heard.
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
             if (trouble.isEmpty()) {
+                val before = core.departures
                 val done = when (way) {
                     Way.Unlock -> core.unlock(password.string)
                     Way.Create -> core.create(password.string, null)
-                    Way.Restore -> core.create(password.string, words, copy).onSuccess { if (copy != null) core.say(welcome) }
+                    Way.Restore -> restore()
                 }
+                // Left meanwhile: a mistake is not told to whoever is there now.
+                if (way == Way.Unlock && done.isFailure && core.departures != before) return@launch
                 trouble = done.exceptionOrNull()?.message.orEmpty()
                 if (done.isSuccess) opened()
             }
@@ -158,9 +193,19 @@ fun StartPage(profile: Int) {
         }
     }
 
+    // Whoever comes here next must not find it typed. What is typed for an identity that is being made or restored stays.
+    LifecycleStartEffect(Unit) {
+        onStopOrDispose {
+            if (way == Way.Unlock) {
+                password.clearText()
+                trouble = ""
+            }
+        }
+    }
+
     // Whoever is restoring another identity must not land in this one.
-    val finger = fingerOffered(busy)
-    val byFinger = byFinger(core::say, way == Way.Unlock) { bytes ->
+    val finger = fingerOffered(busy) && !held()
+    val byFinger = byFinger(core::say, { core.profile == profile && way == Way.Unlock && core.session.value == null }) { bytes ->
         val password = String(bytes)
         scope.launch { core.unlock(password).onSuccess { opened() }.onFailure { e -> trouble = e.message.orEmpty() } }
     }
@@ -185,7 +230,7 @@ fun StartPage(profile: Int) {
             Appear(way == Way.Restore) {
                 // The "password" type, so that the keyboard does not remember the words.
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Field(words, stringResource(R.string.words_field), lines = 3, capital = KeyboardCapitalization.None, type = KeyboardType.Password) { words = it }
+                    Field(words, stringResource(R.string.words_field), lines = 3, capital = KeyboardCapitalization.None, type = KeyboardType.Password, enabled = !busy) { words = it }
                     val chosen = copy != null
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Second(stringResource(if (chosen) R.string.copy_chosen else R.string.choose_copy), Modifier.weight(1f), if (chosen) R.drawable.ic_check else R.drawable.ic_download, !busy) {
@@ -196,10 +241,11 @@ fun StartPage(profile: Int) {
                 }
             }
             val last = way == Way.Unlock
-            // Shown for one way, it is not shown for another.
-            key(way) { Secret(password, stringResource(R.string.password), done = ::submit.takeIf { last }) }
+            // Shown for one way, it is not shown for another. What is being made has its password already: another one typed
+            // now would be lost.
+            key(way) { Secret(password, stringResource(R.string.password), busy = busy && !last, done = ::submit.takeIf { last }) }
             Appear(!last) {
-                Secret(again, stringResource(R.string.password_again), done = ::submit)
+                Secret(again, stringResource(R.string.password_again), busy = busy, done = ::submit)
             }
             Appear(trouble.isNotEmpty()) {
                 Note(trouble, Modifier.semantics { liveRegion = LiveRegionMode.Assertive }, MaterialTheme.colorScheme.error)
@@ -214,7 +260,7 @@ fun StartPage(profile: Int) {
             }
             // From the last page of the first start the way back is above.
             if (way != Way.Create) Quiet(stringResource(way.other), Modifier.align(Alignment.CenterHorizontally)) {
-                if (busy) return@Quiet
+                if (core.entering) return@Quiet
                 if (last) asked = true else {
                     wipe()
                     core.me.step = 0
@@ -239,7 +285,7 @@ fun StartPage(profile: Int) {
             way = if (core.exists) Way.Unlock else Way.Create
         }
     }
-    val back = ::leave.takeIf { !busy && if (first) core.me.step > 0 || core.exists || core.previous != null else way == Way.Restore || core.previous != null }
+    val back = ::leave.takeIf { !core.entering && if (first) core.me.step > 0 || core.exists || core.previous != null else way == Way.Restore || core.previous != null }
     BackHandler(back != null, ::leave)
     Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
         // The last quarter is the password and then the words.
@@ -277,26 +323,32 @@ fun StartPage(profile: Int) {
     }
 }
 
+/** A password is being looked at. It may turn out to be the one of duress, and the fingerprint opens what is gone then. */
+@Composable
+private fun held() = core.checks.collectAsStateWithLifecycle().value > 0
+
 /**
  * Gives the password after a fingerprint: by itself when the screen appears and then on tap, while it is needed here
- * ([needed]).
+ * ([needed]). Not while a password is being looked at, but by itself as soon as that is over.
  */
 @Composable
-private fun byFinger(say: (String) -> Unit, needed: Boolean = true, then: (ByteArray) -> Unit): () -> Unit {
+private fun byFinger(say: (String) -> Unit, needed: () -> Boolean, then: (ByteArray) -> Unit): () -> Unit {
     val core = core
     val screen = LocalActivity.current
     val scope = rememberCoroutineScope()
     val work = remember { Work(scope) }
     val lost = stringResource(R.string.finger_lost)
-    val may by rememberUpdatedState(needed)
+    val wanted by rememberUpdatedState(needed)
+    // Asked of the core itself: the screen hears of a password that is being tried only with its next frame.
+    fun may() = wanted() && core.checks.value == 0 && !core.entering
     fun ask() = work.run {
         // The button is still there for a moment after another way has been chosen, and so is the window of the system.
-        if (!may) return@run
-        val password = core.finger.password(screen ?: return@run)
+        if (!may()) return@run
+        val password = core.finger.password(screen ?: return@run, ::may)
         if (password != null) {
-            if (may) then(password)
+            if (may()) then(password)
             password.fill(0)
-        } else if (!core.finger.on) say(lost)
+        } else if (may() && !core.finger.on) say(lost)
     }
     // Once per showing: if the fingerprint dialog pauses the app, a refusal must not call it again.
     var due by remember { mutableStateOf(true) }
@@ -305,9 +357,12 @@ private fun byFinger(say: (String) -> Unit, needed: Boolean = true, then: (ByteA
         onStopOrDispose {}
     }
     LifecycleResumeEffect(Unit) {
-        if (due && may && core.finger.on && !core.byHand && !core.entering) ask()
-        due = false
-        onPauseOrDispose {}
+        val waits = scope.launch {
+            combine(core.checks, snapshotFlow { core.entering }) { checks, entering -> checks == 0 && !entering }.first { it }
+            if (due && may() && core.finger.on && !core.byHand) ask()
+            due = false
+        }
+        onPauseOrDispose { waits.cancel() }
     }
     return ::ask
 }
@@ -322,9 +377,16 @@ fun Curtain() {
     val work = rememberWork()
     var typing by remember { mutableStateOf(false) }
     var trouble by remember { mutableStateOf("") }
-    val open = byFinger({ trouble = it }) { core.uncover() }
+    val open = byFinger({ trouble = it }, { core.hidden && core.session.value != null }) { core.uncover() }
     val finger = fingerOffered(work.busy)
     fun enter() = work.run { trouble = core.uncover(password.string).orEmpty() }
+    // Whoever comes here next must not find it typed.
+    LifecycleStartEffect(Unit) {
+        onStopOrDispose {
+            password.clearText()
+            trouble = ""
+        }
+    }
     Dialog({ screen?.moveTaskToBack(true) }, DialogProperties(dismissOnClickOutside = false, usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(Modifier.fillMaxSize()) {
             Column(

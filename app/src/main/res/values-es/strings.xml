@@ -193,7 +193,7 @@
     <string name="no_camera">La cámara no está disponible</string>
     <string name="no_code_there">No hay ningún código válido en la imagen</string>
     <string name="no_mic">El micrófono no está disponible</string>
-    <string name="not_answered">Aún sin respuesta</string>
+    <string name="not_answered">Aún no están en el grupo</string>
     <string name="nothing_to_paste">En el portapapeles no hay nada que se pueda pegar</string>
     <string name="notify">Avisar de nuevos mensajes</string>
     <string name="notify_about">Tanto Android como las aplicaciones con acceso a las notificaciones pueden ver los nombres y el texto que aparecen en ellas.</string>
@@ -201,7 +201,7 @@
     <string name="not_member">Ya no estás en el grupo</string>
     <string name="not_met">Estableciendo el primer contacto</string>
     <string name="no_browser">Este teléfono no tiene ninguna aplicación para abrir enlaces</string>
-    <string name="no_screen">Este teléfono no tiene esa pantalla de ajustes</string>
+    <string name="no_screen">Este teléfono no tiene con qué abrir esto</string>
     <string name="locked_again">Se minimizó la aplicación. Introduce la contraseña</string>
     <string name="no_transport">Esta versión no admite estos puentes: %s</string>
     <string name="off">Desactivado</string>
@@ -695,4 +695,12 @@
     <string name="translated">Traducido</string>
     <string name="show_original">Mostrar original</string>
     <string name="size_of">%1$s de %2$s</string>
+    <string name="block">Bloquear</string>
+    <string name="unblock">Desbloquear</string>
+    <string name="block_title">¿Bloquear a esta persona?</string>
+    <string name="block_about">Ya no verás nada de esta persona, ni siquiera en los grupos que tengan en común. No se le avisará del bloqueo.</string>
+    <string name="person_blocked">Bloqueaste a esta persona</string>
+    <string name="report">Denunciar</string>
+    <string name="report_about">Se abrirá tu aplicación de correo con un correo dirigido a nosotros. Se enviará sin pasar por Tor y veremos tu dirección de correo electrónico. No tenemos tus mensajes ni podemos borrarlos de los dispositivos de otras personas. Por eso, cuéntanos qué pasó y, si quieres, adjunta una imagen.</string>
+    <string name="report_write">Escribir un correo</string>
 </resources>

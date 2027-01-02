@@ -278,10 +278,15 @@ class Core(private val app: Application) {
     var profile by mutableIntStateOf(profiles.let { all -> Settings(app).profile.takeIf { it in all } ?: all.firstOrNull() ?: 1 })
         private set
 
+    /** One for each profile: a check of a password may end after its profile has been left and opened again. */
+    private val fingers = mutableMapOf<Int, Finger>()
+
+    private fun fingerOf(profile: Int) = fingers.getOrPut(profile) { Finger(app, "finger" + suffix(profile)) }
+
     /** The one that was left for this one, until this one is opened: its password may turn out to be forgotten. */
     var previous by mutableStateOf<Int?>(null)
         private set
-    var finger by mutableStateOf(Finger(app, "finger" + suffix(profile)))
+    var finger by mutableStateOf(fingerOf(profile))
         private set
     var settings by mutableStateOf(Settings(app, suffix(profile)))
         private set
@@ -338,6 +343,13 @@ class Core(private val app: Application) {
     /** The words of a just created identity: they are shown once. */
     var fresh by mutableStateOf<String?>(null)
 
+    /** The profiles that were closed before their words had been written down: these come again with the next password. */
+    private val untold = mutableSetOf<Int>()
+
+    /** How many times a database was opened or erased by the password of duress. */
+    var logins = 0
+        private set
+
     /** What our camera has taken. Not to be passed in the answer of the window: any other app could put its own there. */
     var scanned: String? = null
     var snapped: Bitmap? = null
@@ -391,8 +403,11 @@ class Core(private val app: Application) {
 
     /** The error comes back as text: the sign-in screen shows it by the field. */
     suspend fun unlock(password: String) = enter {
-        // Behind the fingerprint lies the password of a database that is gone.
-        Session.unlock(db.path, password).also { if (it.replaced()) finger.forget() }
+        Session.unlock(db.path, password).also {
+            val waits = untold.remove(profile)
+            // Behind the fingerprint lies the password of a database that is gone.
+            if (it.replaced()) finger.forget() else if (waits) fresh = runCatching { it.words(password) }.getOrNull()
+        }
     }
 
     /** Shows the words of a new identity at once: they must be written down. */
@@ -417,7 +432,7 @@ class Core(private val app: Application) {
     private fun move(to: Int) {
         profile = to
         previous = null
-        finger = Finger(app, "finger" + suffix(to))
+        finger = fingerOf(to)
         settings = Settings(app, suffix(to))
         me = Me()
         // It was about a chat of the other one.
@@ -429,12 +444,19 @@ class Core(private val app: Application) {
         me = Me()
     }
 
-    suspend fun create(password: String, words: String?, copy: Uri? = null) = enter {
-        val new = if (words == null || copy == null) Session.create(db.path, password, words) else restore(password, words, copy)
+    /** The [copy] is a file of ours, see [near]: it goes in any case. */
+    suspend fun create(password: String, words: String?, copy: File? = null) = enter {
+        val new = try {
+            // The copy does not say which way the exchange went: it is off until the person chooses one here.
+            if (words == null || copy == null) Session.create(db.path, password, words) else Session.restore(db.path, password, words, copy.path)
+        } finally {
+            copy?.delete()
+        }
         // A saved password belongs to the previous database.
         finger.forget()
         // It was about a chat of that one.
         called = null
+        untold -= profile
         try {
             if (words == null) fresh = new.words(password)
         } catch (e: Exception) {
@@ -470,26 +492,28 @@ class Core(private val app: Application) {
         }
     }.await()
 
-    private fun restore(password: String, words: String, copy: Uri): Session {
+    /** Brings a chosen file beside the database. It may be given up: a cloud that is silent must not hold the entrance. */
+    suspend fun near(from: Uri): File {
         val near = copyPlace()
         try {
-            app.contentResolver.read(copy).use { from -> near.outputStream().use(from::copyTo) }
-            // The copy does not say which way the exchange went: it is off until the person chooses one here.
-            return Session.restore(db.path, password, words, near.path)
-        } finally {
+            studio.fetch(from) { near.outputStream().use(it::copyTo) }
+            return near
+        } catch (e: Throwable) {
             near.delete()
+            throw e
         }
     }
 
     /** The database is being opened. Kept here: a new sign-in screen must not start it a second time. */
     var entering by mutableStateOf(false)
-        private set
+        internal set
 
     /** The sign-in screen may disappear in the middle of the work, and an open database with keys must not be lost. */
     private suspend fun enter(work: () -> Session): Result<Unit> {
         // A fingerprint and a typed password may arrive together: only the first one opens.
         if (entering || session.value != null) return Result.success(Unit)
         entering = true
+        val before = departures
         return scope.async {
             speak(app.getString(R.string.language_tag))
             val opened = withContext(Dispatchers.IO) { runCatching(work) }
@@ -503,6 +527,11 @@ class Core(private val app: Application) {
             me = Me().also { it.step = me.step }
             // Before the chat list: otherwise it would flash, and the notification question would cover the words.
             if (fresh != null) go(Page.Words)
+            // The screen was left while the database was being opened: for how long, nobody has counted.
+            if (departures != before && settings.askAfter != Settings.NEVER) {
+                hidden = true
+                visible.value = false
+            }
             Result.success(opened.getOrThrow().let(::start))
         }.await()
     }
@@ -520,6 +549,9 @@ class Core(private val app: Application) {
         seen = emptyMap()
         val since = changes.value
         session.value = new
+        logins++
+        // That was about the entrance that has just opened.
+        byHand = false
         spoken()
         settings.profile = profile
         previous = null
@@ -629,6 +661,7 @@ class Core(private val app: Application) {
     fun leave() {
         present = false
         visible.value = false
+        departures++
         if (session.value == null) return
         // Before anything else: whoever comes back must not find it.
         pages.removeAll { it is Page.Once }
@@ -670,6 +703,10 @@ class Core(private val app: Application) {
         byHand = false
         if (!hidden) uncover()
     }
+
+    /** How many times the screen was left, whatever for. */
+    var departures = 0
+        private set
 
     /** How many times it was hidden. */
     var veils by mutableIntStateOf(0)
@@ -729,12 +766,19 @@ class Core(private val app: Application) {
     suspend fun uncover(password: String): String? = scope.async {
         // Not in the scope of the curtain: if it was the password of duress, somebody has to notice.
         val s = session.value ?: return@async null
-        val own = finger
+        val (own, before) = finger to departures
         val wrong = checking { withContext(Dispatchers.IO) { runCatching { s.checkPassword(password) } } }.exceptionOrNull()
         // Locked meanwhile: the entrance must not offer a fingerprint that gives the password of what is gone.
-        if (session.value !== s) return@async null.also { if (wrong is Trouble.Erased) own.forget() }
-        if (wrong !is Trouble.Erased) return@async wrong?.message.also { if (wrong == null) uncover() }
-        again(password)
+        if (session.value !== s) return@async null.also {
+            if (wrong is Trouble.Erased) {
+                own.forget()
+                logins++
+            }
+        }
+        if (wrong is Trouble.Erased) again(password, before) else if (wrong != null) return@async wrong.message.takeIf { departures == before }
+        // Left meanwhile, even for a moment: whoever is there now is asked anew.
+        else if (departures == before) uncover()
+        null
     }.await()
 
     /** How many passwords are being looked at. One of them may be that of duress, and then the old database has to be overwritten. */
@@ -749,14 +793,19 @@ class Core(private val app: Application) {
         }
     }
 
-    /** Another database is being opened under the cover: the service has nothing to stop for. */
+    /** Another database is being opened in place of the one that is gone: the service has nothing to stop for. */
     val renewing = MutableStateFlow(false)
 
-    /** That was the password of duress and the old database is gone. The new one opens at once, as after any login. */
-    private suspend fun again(password: String): String? {
+    /**
+     * That was the password of duress and the old database is gone. The new one opens at once, as after any login. What has gone
+     * wrong is said here: the page that asked goes with the old one, and so does the curtain, unless the screen has been left since
+     * there were [before] departures.
+     */
+    private suspend fun again(password: String, before: Int) {
         finger.forget()
+        logins++
         val covered = hidden
-        renewing.value = covered
+        renewing.value = true
         try {
             lock()
             // As with the ordinary password, the cover stays until it opens: the page of the entrance would tell the difference.
@@ -764,14 +813,15 @@ class Core(private val app: Application) {
                 hidden = true
                 visible.value = false
             }
-            val trouble = unlock(password).exceptionOrNull()?.message
-            if (covered) {
-                if (session.value != null) if (renewing.value) uncover() else lock() else {
-                    hidden = false
-                    visible.value = present
-                }
+            unlock(password).exceptionOrNull()?.message?.let(::say)
+            if (session.value != null && !renewing.value) lock()
+            else if (session.value != null) {
+                // As with the ordinary password: whoever has left meanwhile is asked anew.
+                if (departures == before) { if (covered) uncover() } else if (!present) leave()
+            } else if (covered) {
+                hidden = false
+                visible.value = present
             }
-            return trouble
         } finally {
             renewing.value = false
         }
@@ -974,16 +1024,22 @@ class Core(private val app: Application) {
 
     /** The same with a [password] just typed. If it is that of duress, the app goes on with it as after a login. */
     suspend fun <T : Any> ask(password: String, work: (Session, String) -> T?): T? {
-        val own = finger
-        return checking {
-            ask { s ->
-                try {
-                    work(s, password)
-                } catch (_: Trouble.Erased) {
-                    // The page that has asked goes with the old database or has gone already: the rest does not depend on it.
-                    null.also { scope.launch { if (session.value === s) again(password) else own.forget() } }
-                }
+        val s = session.value ?: return null
+        // Not in the scope of the page that has asked: it goes with the old database or has gone already.
+        val done = scope.async {
+            val (own, before) = finger to departures
+            val done = checking { withContext(Dispatchers.IO) { runCatching { work(s, password) } } }
+            // In the same breath: the entrance waits for the end of the check to offer the fingerprint, and that is of what is gone.
+            if (done.exceptionOrNull() is Trouble.Erased) if (session.value === s) again(password, before) else {
+                own.forget()
+                logins++
             }
+            done
+        }.await()
+        if (session.value !== s) return null
+        return done.getOrElse {
+            trouble(it)
+            null
         }
     }
 
@@ -1002,6 +1058,9 @@ class Core(private val app: Application) {
 
     /** The same when no answer is needed. */
     fun tell(on: CoroutineDispatcher = Dispatchers.IO, work: (Session) -> Unit) = scope.launch { ask(on, work) }
+
+    /** The same with words for the person at the end. Nobody hears them if another account has come meanwhile. */
+    fun answer(work: (Session) -> String) = scope.launch { ask { work(it) }?.let(::say) }
 
     /** Anyone can send anything under the name of a video, so every failure here means only that it cannot be shown. */
     private suspend fun <T : Any> film(work: (Session) -> T?): T? = ask {
@@ -1096,8 +1155,8 @@ class Core(private val app: Application) {
         if (page !is Page.Once && pages.last() is Page.Once) back()
         // A double tap does not open a screen twice.
         if (pages.last() == page) return
-        // There is one thing to share at a time: the way back must not lead to an empty page.
-        if (page is Page.Share) pages.remove(page)
+        // No page may be there twice. And there is one thing to share at a time: the way back must not lead to an empty page.
+        pages.remove(page)
         if (page == Page.Invite) {
             invited = null
             invites++
@@ -1160,6 +1219,8 @@ class Core(private val app: Application) {
     fun lock() {
         // "Log out" or the screen going off, while another database is being opened: `again` closes it as soon as it is open.
         val old = session.value ?: return renewing.update { false }
+        // What still waits to be told is about these chats. The next ones may be those of the duress password.
+        say("")
         endViewing()
         val drafts = pending.toMap()
         val list = listing?.let { (chat, read) -> chat to read() }
@@ -1186,6 +1247,7 @@ class Core(private val app: Application) {
         // be learned from the background, so someone else's may be lost too: better than leaving ours.
         if (copied != null) app.getSystemService(ClipboardManager::class.java).clearPrimaryClip()
         copied = null
+        if (fresh != null) untold += profile
         fresh = null
         invited = null
         scanned = null

@@ -193,7 +193,7 @@
     <string name="no_camera">Fotocamera non disponibile</string>
     <string name="no_code_there">Nell’immagine non c’è un codice valido</string>
     <string name="no_mic">Microfono non disponibile</string>
-    <string name="not_answered">Ancora nessuna risposta</string>
+    <string name="not_answered">Non ancora nel gruppo</string>
     <string name="nothing_to_paste">Negli appunti non c’è nulla che si possa incollare qui</string>
     <string name="notify">Avvisami dei nuovi messaggi</string>
     <string name="notify_about">Android e le app che hanno accesso alle notifiche possono vedere i nomi e il testo che compaiono nelle notifiche.</string>
@@ -201,7 +201,7 @@
     <string name="not_member">Non fai più parte del gruppo</string>
     <string name="not_met">Primo contatto in corso</string>
     <string name="no_browser">Su questo telefono non ci sono app per aprire i link</string>
-    <string name="no_screen">Questa schermata delle impostazioni non è disponibile sul telefono</string>
+    <string name="no_screen">Su questo telefono non c’è modo di aprirlo</string>
     <string name="locked_again">L’app è passata in secondo piano. Inserisci la password</string>
     <string name="no_transport">Questa versione non supporta questi ponti: %s</string>
     <string name="off">Disattivato</string>
@@ -695,4 +695,12 @@
     <string name="translated">Tradotto</string>
     <string name="show_original">Mostra originale</string>
     <string name="size_of">%1$s di %2$s</string>
+    <string name="block">Blocca</string>
+    <string name="unblock">Sblocca</string>
+    <string name="block_title">Bloccare questa persona?</string>
+    <string name="block_about">Non vedrai più nulla di ciò che invia questa persona, nemmeno nei gruppi che avete in comune. La persona non verrà avvisata del blocco.</string>
+    <string name="person_blocked">Hai bloccato questa persona</string>
+    <string name="report">Segnala</string>
+    <string name="report_about">Si aprirà la tua app di posta con un’email indirizzata a noi. L’email verrà inviata senza passare per Tor e vedremo il tuo indirizzo email. Non abbiamo i tuoi messaggi e non possiamo cancellarli dai dispositivi altrui. Scrivici quindi cos’è successo e, se vuoi, allega un’immagine.</string>
+    <string name="report_write">Scrivi un’email</string>
 </resources>

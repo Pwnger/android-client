@@ -170,11 +170,15 @@ const val STORY_RATE = 600_000
 /** The longest one; the core forgives a second more. */
 private const val STORY_MS = 60_000L
 
-/** What is longer than one story goes as several. */
-fun slices(ms: Long): List<LongRange> {
+/** What is longer than one story goes as several. A damaged video may say that it lasts for ages: this is asked before [slices]. */
+fun stories(ms: Long): Int {
     // Less than half a second is not worth a story of its own.
-    val count = ((ms - SHORTEST_MS + STORY_MS - 1) / STORY_MS).coerceAtLeast(1)
-    return (0 until count).map { it * STORY_MS..if (it == count - 1) ms else (it + 1) * STORY_MS }
+    return ((ms - SHORTEST_MS - 1) / STORY_MS + 1).coerceIn(1, Int.MAX_VALUE.toLong()).toInt()
+}
+
+fun slices(ms: Long): List<LongRange> {
+    val count = stories(ms)
+    return List(count) { it * STORY_MS..if (it == count - 1) ms else (it + 1) * STORY_MS }
 }
 
 fun storyRate(clip: Clip) = minOf(STORY_RATE, Quality.Medium.rate(clip))

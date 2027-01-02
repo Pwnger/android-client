@@ -195,7 +195,7 @@
     <string name="no_camera">The camera is unavailable</string>
     <string name="no_code_there">There is no suitable code in the picture</string>
     <string name="no_mic">The microphone is unavailable</string>
-    <string name="not_answered">Not answered yet</string>
+    <string name="not_answered">Not in the group yet</string>
     <string name="nothing_to_paste">There is nothing suitable in the clipboard</string>
     <string name="notify">Notify about new messages</string>
     <string name="notify_about">Android itself, and apps with access to notifications, can see the names and text in them.</string>
@@ -203,7 +203,7 @@
     <string name="not_member">You are no longer in the group</string>
     <string name="not_met">Not connected yet</string>
     <string name="no_browser">This phone has no app that opens links</string>
-    <string name="no_screen">This phone has no such settings screen</string>
+    <string name="no_screen">This phone has nothing to open this with</string>
     <string name="locked_again">The app was minimised. Enter the password</string>
     <string name="no_transport">This build does not support these bridges: %s</string>
     <string name="off">Off</string>
@@ -688,4 +688,12 @@
     <string name="translated">Translated</string>
     <string name="show_original">Show original</string>
     <string name="size_of">%1$s of %2$s</string>
+    <string name="block">Block</string>
+    <string name="unblock">Unblock</string>
+    <string name="block_title">Block this person?</string>
+    <string name="block_about">Nothing from them will be shown any more, in common groups either. They are not told about it.</string>
+    <string name="person_blocked">You have blocked this person</string>
+    <string name="report">Report</string>
+    <string name="report_about">Your mail app will open with a letter to us. It goes without Tor, and we will see your mail address. We do not have your messages and cannot erase them from other devices, so write what happened, and add a picture if you want.</string>
+    <string name="report_write">Write a letter</string>
 </resources>

@@ -193,7 +193,7 @@
     <string name="no_camera">Kamera nicht verfügbar</string>
     <string name="no_code_there">Kein passender Code auf dem Bild</string>
     <string name="no_mic">Das Mikrofon ist nicht verfügbar</string>
-    <string name="not_answered">Noch keine Antwort</string>
+    <string name="not_answered">Noch nicht in der Gruppe</string>
     <string name="nothing_to_paste">In der Zwischenablage ist nichts Passendes</string>
     <string name="notify">Bei neuen Nachrichten benachrichtigen</string>
     <string name="notify_about">Android selbst und Apps mit Zugriff auf Benachrichtigungen können die darin angezeigten Namen und Texte lesen.</string>
@@ -201,7 +201,7 @@
     <string name="not_member">Du bist nicht mehr in der Gruppe</string>
     <string name="not_met">Noch nicht verbunden</string>
     <string name="no_browser">Auf diesem Handy gibt es keine App zum Öffnen von Links</string>
-    <string name="no_screen">Diese Einstellungsseite gibt es auf diesem Handy nicht</string>
+    <string name="no_screen">Auf diesem Handy gibt es nichts, womit du das öffnen kannst</string>
     <string name="locked_again">Die App wurde minimiert. Gib dein Passwort ein</string>
     <string name="no_transport">Diese Version unterstützt folgende Brücken nicht: %s</string>
     <string name="off">Aus</string>
@@ -686,4 +686,12 @@
     <string name="translated">Übersetzt</string>
     <string name="show_original">Original anzeigen</string>
     <string name="size_of">%1$s von %2$s</string>
+    <string name="block">Blockieren</string>
+    <string name="unblock">Blockierung aufheben</string>
+    <string name="block_title">Diese Person blockieren?</string>
+    <string name="block_about">Du siehst nichts mehr von dieser Person, auch nicht in gemeinsamen Gruppen. Sie wird über die Blockierung nicht informiert.</string>
+    <string name="person_blocked">Du hast diese Person blockiert</string>
+    <string name="report">Melden</string>
+    <string name="report_about">Deine E-Mail-App öffnet sich mit einer an uns adressierten E-Mail. Sie wird ohne Tor gesendet und wir sehen deine E-Mail-Adresse. Wir haben deine Nachrichten nicht und können sie auch nicht von den Geräten anderer löschen. Schreib uns deshalb, was passiert ist, und füge ein Bild hinzu, wenn du möchtest.</string>
+    <string name="report_write">E-Mail schreiben</string>
 </resources>

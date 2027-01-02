@@ -89,6 +89,7 @@ class Recorder(session: Session, chat: Long) : Take(session, chat) {
                 mic.startRecording()
                 val piece = ByteArray(STEP)
                 val part = ByteBuffer.allocateDirect(STEP)
+                var first = true
                 while (on) {
                     val got = mic.read(piece, 0, piece.size)
                     if (got <= 0) break
@@ -96,6 +97,8 @@ class Recorder(session: Session, chat: Long) : Take(session, chat) {
                         full = true
                         stop()
                     }
+                    if (first) begun()
+                    first = false
                     val level = loudness(piece, 0, got)
                     withContext(Dispatchers.Main) {
                         levels.add(level)

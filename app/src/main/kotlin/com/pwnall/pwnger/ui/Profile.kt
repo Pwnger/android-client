@@ -19,6 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -73,11 +74,17 @@ fun ProfilePage() {
     val pick = photoPicker { read -> if (core.session.value != null) core.go(Page.Edit(OURS, null, true, read)) }
     val work = rememberWork()
     // The photo is chosen on another page, and what is typed here must live through it.
-    var about by rememberSaveable { mutableStateOf<String?>(null) }
-    var name by rememberSaveable { mutableStateOf<String?>(null) }
+    val typed = core.studio
+    DisposableEffect(Unit) {
+        onDispose {
+            if (Page.Profile in core.pages) return@onDispose
+            typed.name = null
+            typed.about = null
+        }
+    }
     LaunchedEffect(card) {
-        if (about == null) about = card?.about
-        if (name == null) name = card?.name
+        if (typed.about == null) typed.about = card?.about
+        if (typed.name == null) typed.name = card?.name
     }
     Sheet(stringResource(R.string.profile), stringResource(R.string.profile_about)) {
         val now = card ?: return@Sheet
@@ -97,9 +104,9 @@ fun ProfilePage() {
                 if (photo != null) Quiet(stringResource(R.string.remove_photo)) { core.studio.face(null) }
             }
         }
-        val (called, text) = name.orEmpty() to about.orEmpty()
-        Limited(called, stringResource(R.string.your_name), remember { longestName() }) { name = it }
-        Limited(text, stringResource(R.string.about_yourself), remember { longestAbout() }, wraps = true) { about = it }
+        val (called, text) = typed.name.orEmpty() to typed.about.orEmpty()
+        Limited(called, stringResource(R.string.your_name), remember { longestName() }) { typed.name = it }
+        Limited(text, stringResource(R.string.about_yourself), remember { longestAbout() }, wraps = true) { typed.about = it }
         Main(stringResource(R.string.save), Modifier.fillMaxWidth(), called != now.name || text != now.about, work.busy) {
             work.run {
                 // As it has been cleaned, that is how others see it.
@@ -108,8 +115,8 @@ fun ProfilePage() {
                     it.setAbout(text)
                     it.card()
                 } ?: return@run
-                if (name == called) name = clean.name
-                if (about == text) about = clean.about
+                if (typed.name == called) typed.name = clean.name
+                if (typed.about == text) typed.about = clean.about
             }
         }
     }

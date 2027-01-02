@@ -14,6 +14,7 @@ import androidx.compose.foundation.text.contextmenu.modifier.appendTextContextMe
 import androidx.compose.foundation.text.input.ExpandPolicy
 import androidx.compose.foundation.text.input.TextFieldBuffer
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.delete
 import androidx.compose.foundation.text.input.placeCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -91,6 +92,11 @@ fun TextFieldState.put(words: Words) = edit {
     replace(0, length, words.text)
     paint(words.marks)
     placeCursorAtEnd()
+}
+
+/** [words] have gone. What was typed after them meanwhile stays. */
+fun TextFieldState.sent(words: Words) {
+    if (string.startsWith(words.text)) edit { delete(0, words.text.length) }
 }
 
 /** Gives [look] to the selected letters or, if all of them have it already, takes it away. */

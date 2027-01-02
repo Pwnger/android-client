@@ -193,7 +193,7 @@
     <string name="no_camera">Camera không khả dụng</string>
     <string name="no_code_there">Không có mã phù hợp trong ảnh</string>
     <string name="no_mic">Không dùng được micrô</string>
-    <string name="not_answered">Chưa trả lời</string>
+    <string name="not_answered">Chưa tham gia nhóm</string>
     <string name="nothing_to_paste">Không có nội dung phù hợp trong khay nhớ tạm</string>
     <string name="notify">Thông báo khi có tin nhắn mới</string>
     <string name="notify_about">Bản thân Android và các ứng dụng có quyền truy cập thông báo đều có thể xem tên và nội dung tin nhắn trong thông báo.</string>
@@ -201,7 +201,7 @@
     <string name="not_member">Bạn không còn trong nhóm</string>
     <string name="not_met">Chưa kết nối</string>
     <string name="no_browser">Điện thoại này không có ứng dụng nào để mở liên kết</string>
-    <string name="no_screen">Điện thoại này không có màn hình cài đặt đó</string>
+    <string name="no_screen">Không có cách nào để mở mục này trên điện thoại này</string>
     <string name="locked_again">Ứng dụng đã được thu nhỏ. Hãy nhập mật khẩu</string>
     <string name="no_transport">Bản dựng này không hỗ trợ các loại cầu nối sau: %s</string>
     <string name="off">Tắt</string>
@@ -677,4 +677,12 @@
     <string name="translated">Đã dịch</string>
     <string name="show_original">Xem văn bản gốc</string>
     <string name="size_of">%1$s/%2$s</string>
+    <string name="block">Chặn</string>
+    <string name="unblock">Bỏ chặn</string>
+    <string name="block_title">Chặn người này?</string>
+    <string name="block_about">Bạn sẽ không còn thấy bất cứ nội dung nào người này gửi, kể cả trong các nhóm chung của hai bạn. Người này sẽ không được thông báo về việc bị chặn.</string>
+    <string name="person_blocked">Bạn đã chặn người này</string>
+    <string name="report">Báo cáo</string>
+    <string name="report_about">Ứng dụng email của bạn sẽ mở ra với một email gửi cho chúng tôi. Email này sẽ được gửi mà không qua Tor và chúng tôi sẽ thấy địa chỉ email của bạn. Chúng tôi không có tin nhắn của bạn và không thể xóa chúng khỏi thiết bị của người khác. Vì vậy, hãy viết rõ chuyện gì đã xảy ra và đính kèm ảnh nếu bạn muốn.</string>
+    <string name="report_write">Viết email</string>
 </resources>

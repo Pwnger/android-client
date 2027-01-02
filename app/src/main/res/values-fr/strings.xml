@@ -193,7 +193,7 @@
     <string name="no_camera">Caméra indisponible</string>
     <string name="no_code_there">Aucun code compatible dans l’image</string>
     <string name="no_mic">Le micro est indisponible</string>
-    <string name="not_answered">Pas encore de réponse</string>
+    <string name="not_answered">Pas encore dans le groupe</string>
     <string name="nothing_to_paste">Le presse-papiers ne contient rien que vous puissiez coller ici</string>
     <string name="notify">M’avertir des nouveaux messages</string>
     <string name="notify_about">Android lui-même et les applications qui ont accès aux notifications peuvent voir les noms et le texte qui y figurent.</string>
@@ -201,7 +201,7 @@
     <string name="not_member">Vous ne faites plus partie du groupe</string>
     <string name="not_met">Mise en relation en cours</string>
     <string name="no_browser">Aucune application sur ce téléphone ne permet d’ouvrir les liens</string>
-    <string name="no_screen">Cet écran de paramètres n’existe pas sur ce téléphone</string>
+    <string name="no_screen">Rien sur ce téléphone ne permet d’ouvrir cet élément</string>
     <string name="locked_again">L’application est passée en arrière-plan. Saisissez votre mot de passe</string>
     <string name="no_transport">Cette version ne prend pas en charge ces types de ponts : %s</string>
     <string name="off">Désactivé</string>
@@ -695,4 +695,12 @@
     <string name="translated">Traduit</string>
     <string name="show_original">Afficher l’original</string>
     <string name="size_of">%1$s sur %2$s</string>
+    <string name="block">Bloquer</string>
+    <string name="unblock">Débloquer</string>
+    <string name="block_title">Bloquer cette personne ?</string>
+    <string name="block_about">Vous ne verrez plus rien de ce que cette personne envoie, même dans les groupes que vous avez en commun. Elle ne sera pas informée du blocage.</string>
+    <string name="person_blocked">Vous avez bloqué cette personne</string>
+    <string name="report">Signaler</string>
+    <string name="report_about">Votre application de messagerie électronique s’ouvrira avec un e-mail qui nous est adressé. Il sera envoyé sans passer par Tor et nous verrons votre adresse e-mail. Nous n’avons pas vos messages et ne pouvons pas les effacer des appareils d’autres personnes. Décrivez-nous donc ce qui s’est passé et joignez une image si vous le souhaitez.</string>
+    <string name="report_write">Écrire un e-mail</string>
 </resources>

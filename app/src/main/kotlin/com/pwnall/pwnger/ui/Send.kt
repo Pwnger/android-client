@@ -51,6 +51,7 @@ import com.pwnall.pwnger.clip
 import com.pwnall.pwnger.foreign
 import com.pwnall.pwnger.glance
 import com.pwnall.pwnger.openPhoto
+import com.pwnall.pwnger.pack
 import com.pwnall.pwnger.read
 import com.pwnall.pwnger.theirs
 import java.io.IOException
@@ -68,6 +69,8 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import uniffi.msgr.Words
 import uniffi.msgr.heaviestPack
 import uniffi.msgr.largest
@@ -89,12 +92,12 @@ fun Attach(chat: Long, shown: Boolean, answer: () -> Long?) {
     // Logged out before another program has answered: with another database this number may be another person's.
     // The same if this chat was hidden or deleted by then.
     fun here() = core.session.value != null && core.talks.value.orEmpty().any { it.id == chat }
-    val photo = photoPicker { read -> if (here()) core.go(Page.Edit(chat, core.studio.replies[chat]?.seq, read = read)) }
+    val photo = photoPicker { read -> if (here()) core.go(Page.Edit(chat, core.studio.replies[chat], read = read)) }
     val video = rememberErrand(ActivityResultContracts.PickVisualMedia()) { file ->
-        if (file != null && here()) core.go(Page.Prepare(chat, core.studio.replies[chat]?.seq, file))
+        if (file != null && here()) core.go(Page.Prepare(chat, core.studio.replies[chat], file))
     }
     val file = rememberErrand(ActivityResultContracts.OpenDocument()) { file ->
-        if (file != null && here()) studio.picked[chat] = studio.picked[chat].orEmpty() + Picked(file)
+        if (file != null && here()) studio.picked[chat] = studio.picked[chat].orEmpty() + Picked(file, studio.replies[chat])
     }
     val sticker = rememberErrand(ActivityResultContracts.PickVisualMedia()) { file -> if (file != null && here()) picture = file }
     // Not inside the menu: it is gone before the person answers the system.
@@ -108,7 +111,7 @@ fun Attach(chat: Long, shown: Boolean, answer: () -> Long?) {
                 Triple(R.string.file, R.drawable.ic_draft) { file.launch(arrayOf("*/*")) },
                 Triple(R.string.spot, R.drawable.ic_location_on, spot),
                 // In a channel there is nobody to tick it.
-                Triple(R.string.checklist, R.drawable.ic_checklist) { core.go(Page.Checklist(chat, core.studio.replies[chat]?.seq)) }.takeIf { remember(open) { core.mayVanish(chat) } },
+                Triple(R.string.checklist, R.drawable.ic_checklist) { core.go(Page.Checklist(chat, core.studio.replies[chat])) }.takeIf { remember(open) { core.mayVanish(chat) } },
                 Triple(R.string.own_sticker, R.drawable.ic_mood) { sticker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
             )
             for ((label, icon, act) in choices) DropdownMenuItem({
@@ -123,7 +126,10 @@ fun Attach(chat: Long, shown: Boolean, answer: () -> Long?) {
     picture?.let { file -> OwnSticker(file, { picture = null }) { studio.sticker(chat, quoted(), file) } }
     if (locating) Locating(chat, { at, once -> core.tell { it.sendSpot(chat, quoted(), at.latitude, at.longitude, ceil(at.accuracy).toInt(), once) } }) { locating = false }
     studio.picked[chat]?.firstOrNull()?.let { next ->
-        key(next) { Offer(chat, next.file, { studio.picked[chat] = studio.picked[chat].orEmpty() - next }) { studio.file(chat, quoted(), next.file, it) } }
+        key(next) { Offer(chat, next.file, { studio.picked[chat] = studio.picked[chat].orEmpty() - next }) {
+            studio.answered(chat, next.to)
+            studio.file(chat, next.to, next.file, it)
+        } }
     }
 }
 
@@ -205,6 +211,9 @@ fun SharePage() {
         // Whoever turns away from it does not go on asking other programs.
         suspend fun <T : Any> asking(work: suspend () -> T): T? = merge(flow<T?> { emit(work()) }, snapshotFlow { core.shared }.filter { it !== shared }.map { null }).first()
         val clips = ConcurrentHashMap<Uri, Clip>()
+        fun plain(type: String?) = !type.orEmpty().startsWith("image/") && !type.orEmpty().startsWith("video/")
+        val sets = Mutex()
+        var sound = true
         // All at once: one silent program is waited for no longer than several.
         val files = asking {
             coroutineScope {
@@ -213,8 +222,15 @@ fun SharePage() {
                         it to try {
                             // One that does not open is known before any of the others has gone: a second try would repeat those.
                             core.typeOf(context, it, shared.type, about)?.takeIf { type ->
-                                shared.files.size == 1 || core.soon(wait = 15.seconds) {
-                                    val files = context.contentResolver
+                                val name = if (shared.files.size > 1 && plain(type)) about(it).name else ""
+                                val files = context.contentResolver
+                                shared.files.size == 1 || if (name.endsWith(PACK, true)) {
+                                    // Each of them is read whole, so one after another, and after the first bad one no more.
+                                    sets.withLock {
+                                        if (sound) sound = core.soon(wait = 15.seconds) { runCatching { files.read(it).use { file -> file.pack(name) } }.isSuccess } == true
+                                        sound
+                                    }
+                                } else core.soon(wait = 15.seconds) {
                                     when {
                                         type.startsWith("image/") -> files.glance(it).outWidth > 0
                                         type.startsWith("video/") -> runCatching { clip { film -> film.setDataSource(context, it.theirs()) } }.onSuccess { clip -> clips[it] = clip }.isSuccess
@@ -232,7 +248,6 @@ fun SharePage() {
         // Locked meanwhile: another database would have somebody else under this number.
         if (core.session.value !== session || core.shared !== shared) return false
         if (files.any { it.second == null }) return false.also { core.say(failed) }
-        fun plain(type: String?) = !type.orEmpty().startsWith("image/") && !type.orEmpty().startsWith("video/")
         if (!sure) {
             val advised = core.ask { it.advised(talk.id) } ?: return false
             val offered = asking { files.filter { plain(it.second) }.map { about(it.first) } } ?: return false

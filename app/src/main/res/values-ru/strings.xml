@@ -193,7 +193,7 @@
     <string name="no_camera">Камера недоступна</string>
     <string name="no_code_there">На картинке нет подходящего кода</string>
     <string name="no_mic">Микрофон недоступен</string>
-    <string name="not_answered">Ещё не ответили</string>
+    <string name="not_answered">Ещё не в группе</string>
     <string name="nothing_to_paste">В буфере нет ничего подходящего</string>
     <string name="notify">Уведомлять о новых сообщениях</string>
     <string name="notify_about">Имя и текст из уведомлений видит сам Android и программы с доступом к уведомлениям.</string>
@@ -201,7 +201,7 @@
     <string name="not_member">Вы больше не в группе</string>
     <string name="not_met">Ещё знакомимся</string>
     <string name="no_browser">В этом телефоне нечем открыть ссылку</string>
-    <string name="no_screen">В этом телефоне нет такого экрана настроек</string>
+    <string name="no_screen">В этом телефоне это нечем открыть</string>
     <string name="locked_again">Приложение свернули. Введите пароль</string>
     <string name="no_transport">Эта сборка не умеет такие мосты: %s</string>
     <string name="off">Выключено</string>
@@ -704,4 +704,12 @@
     <string name="translated">Переведено</string>
     <string name="show_original">Показать оригинал</string>
     <string name="size_of">%1$s из %2$s</string>
+    <string name="block">Заблокировать</string>
+    <string name="unblock">Разблокировать</string>
+    <string name="block_title">Заблокировать этого человека?</string>
+    <string name="block_about">Ничего от этого человека больше не будет видно, в общих группах тоже. Ему об этом не сообщат.</string>
+    <string name="person_blocked">Вы заблокировали этого человека</string>
+    <string name="report">Пожаловаться</string>
+    <string name="report_about">Откроется ваша почта с письмом нам. Оно пойдёт не через Tor, и мы увидим ваш почтовый адрес. Ваших сообщений у нас нет, и стереть их с чужих устройств мы не можем, поэтому напишите, что случилось, и, если хотите, приложите снимок.</string>
+    <string name="report_write">Написать письмо</string>
 </resources>

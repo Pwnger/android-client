@@ -193,7 +193,7 @@
     <string name="no_camera">Kamera haipatikani</string>
     <string name="no_code_there">Hakuna msimbo unaofaa kwenye picha</string>
     <string name="no_mic">Mikrofoni haipatikani</string>
-    <string name="not_answered">Bado hawajajibu</string>
+    <string name="not_answered">Bado hawajajiunga na kikundi</string>
     <string name="nothing_to_paste">Ubao wa kunakili hauna chochote kinachofaa kubandikwa</string>
     <string name="notify">Niarifu kuhusu ujumbe mpya</string>
     <string name="notify_about">Android yenyewe na programu zilizo na ruhusa ya kufikia arifa zinaweza kuona majina na maandishi yaliyo kwenye arifa.</string>
@@ -201,7 +201,7 @@
     <string name="not_member">Huko tena kwenye kikundi</string>
     <string name="not_met">Bado mnaunganishwa</string>
     <string name="no_browser">Simu hii haina programu ya kufungua viungo</string>
-    <string name="no_screen">Simu hii haina skrini hiyo ya mipangilio</string>
+    <string name="no_screen">Simu hii haina njia ya kufungua kipengee hiki</string>
     <string name="locked_again">Programu imewekwa chinichini. Weka nenosiri</string>
     <string name="no_transport">Toleo hili halitumii madaraja ya aina hizi: %s</string>
     <string name="off">Imezimwa</string>
@@ -686,4 +686,12 @@
     <string name="translated">Umetafsiriwa</string>
     <string name="show_original">Onyesha maandishi asili</string>
     <string name="size_of">%1$s kati ya %2$s</string>
+    <string name="block">Zuia</string>
+    <string name="unblock">Ondoa kizuizi</string>
+    <string name="block_title">Unataka kumzuia mtu huyu?</string>
+    <string name="block_about">Hutaona tena chochote kutoka kwa mtu huyu, hata katika vikundi ambavyo nyote wawili mko ndani yake. Hataarifiwa kuwa umemzuia.</string>
+    <string name="person_blocked">Umemzuia mtu huyu</string>
+    <string name="report">Ripoti</string>
+    <string name="report_about">Programu yako ya barua pepe itafunguka ikiwa na barua pepe ya kututumia. Itatumwa bila kupitia Tor, na tutaona anwani yako ya barua pepe. Hatuna ujumbe wako na hatuwezi kuufuta kwenye vifaa vya watu wengine. Kwa hiyo, tuandikie kilichotokea na uambatishe picha ukipenda.</string>
+    <string name="report_write">Andika barua pepe</string>
 </resources>

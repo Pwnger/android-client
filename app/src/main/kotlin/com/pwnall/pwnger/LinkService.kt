@@ -22,6 +22,9 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import com.pwnall.pwnger.ui.summary
+import com.pwnall.pwnger.ui.title
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -43,8 +46,6 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import com.pwnall.pwnger.ui.summary
-import com.pwnall.pwnger.ui.title
 import uniffi.msgr.Session
 import uniffi.msgr.Standing
 import uniffi.msgr.isErasing
@@ -55,6 +56,7 @@ private const val LOCK = "com.pwnall.pwnger.LOCK"
 private const val LINK_ID = 1
 private const val LETTERS_ID = 2
 private val STOPS = 30.seconds
+private val LONGEST = 16.minutes
 
 private val Context.notes get() = getSystemService(NotificationManager::class.java)
 
@@ -269,6 +271,7 @@ class LinkService : Service() {
         fun say(now: Gathering?) {
             if (scope.isActive && core.session.value === session) core.gathering.value = now
         }
+        var pause = STOPS
         try {
             while (role != null) {
                 // The person may give it back at any moment, and nobody tells us.
@@ -278,10 +281,10 @@ class LinkService : Service() {
                     delay(5.seconds)
                     continue
                 }
-                wanders.value = true
                 try {
                     WifiDirect(this, session) {
                         say(it)
+                        pause = STOPS
                         // The system refuses again and again, or there is a group of somebody else: nothing to stay awake for.
                         wanders.value = it.what != R.string.wander_foreign && it.refusal == null
                     }.use { wander(it, role) }
@@ -290,10 +293,12 @@ class LinkService : Service() {
                 } catch (_: Exception) {
                     // The Wi-Fi of the phone has restarted, or there is no Wi-Fi Direct.
                     say(Gathering(R.string.wander_stopped))
+                    // One that answers nothing at all must not keep the phone awake by being asked.
+                    pause = minOf(pause * 2, LONGEST)
                 } finally {
                     wanders.value = false
                 }
-                delay(if (wifiOn) STOPS else 1.seconds)
+                delay(if (wifiOn) pause else 1.seconds)
             }
         } finally {
             say(null)

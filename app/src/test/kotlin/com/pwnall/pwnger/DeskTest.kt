@@ -13,6 +13,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.lifecycle.Lifecycle
 import com.pwnall.pwnger.ui.Look
 import com.pwnall.pwnger.ui.Page
+import com.pwnall.pwnger.ui.sent
 import com.pwnall.pwnger.ui.switch
 import com.pwnall.pwnger.ui.words
 import kotlinx.coroutines.launch
@@ -51,6 +52,12 @@ class DeskTest : Stage() {
         field.switch(Look.Underline)
         field.switch(Look.Underline)
         assertEquals(listOf(bold(4, 10)), field.words.marks)
+        // What has been typed while the letter was being sent stays, with its look.
+        val sent = field.words
+        field.edit { append(" и ещё"); selection = TextRange(length - 3, length) }
+        field.switch(Look.Bold)
+        field.sent(sent)
+        assertEquals(Words(" и ещё", listOf(bold(3, 6))), field.words)
         field.edit { replace(0, length, "") }
         assertEquals(Words(""), field.words)
     }

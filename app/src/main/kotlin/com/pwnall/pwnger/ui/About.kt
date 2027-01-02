@@ -1,5 +1,9 @@
 package com.pwnall.pwnger.ui
 
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.Intent
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -41,8 +45,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -54,6 +61,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pwnall.pwnger.R
 import com.pwnall.pwnger.Talk
@@ -61,8 +69,10 @@ import kotlinx.coroutines.launch
 import uniffi.msgr.Contact
 import uniffi.msgr.Group
 import uniffi.msgr.Member
+import uniffi.msgr.Session
 import uniffi.msgr.Standing
 import uniffi.msgr.Trouble
+import uniffi.msgr.complaints
 import uniffi.msgr.usualSpans
 
 /** Conversation details: everything that can be done with it besides messaging. */
@@ -129,9 +139,66 @@ private fun Digits(code: String) = BoxWithConstraints(
 @Composable
 private fun Person(c: Contact) {
     Shelves(c.id)
-    if (c.confirmed) Fading(c.id, true)
+    if (c.confirmed) Fading(c.id, !c.blocked, R.string.person_blocked)
     if (c.confirmed) Translated(c.id)
+    if (c.confirmed || c.blocked) {
+        val core = core
+        var asked by remember { mutableStateOf(false) }
+        Cards {
+            Line(stringResource(if (c.blocked) R.string.unblock else R.string.block), icon = R.drawable.ic_block, onClick = { if (c.blocked) core.tell { it.block(c.id, false) } else asked = true })
+        }
+        if (asked) Block({ asked = false }) { it.block(c.id, true) }
+    }
+    Complaint()
     Drastic(R.string.delete_contact) { Delete(Talk.Person(c, null), it) }
+}
+
+@Composable
+private fun Block(close: () -> Unit, block: (Session) -> Unit) {
+    val core = core
+    Sure(stringResource(R.string.block_title), stringResource(R.string.block_about), stringResource(R.string.block), close) { core.tell { block(it) } }
+}
+
+@Composable
+private fun Complaint() {
+    var asked by remember { mutableStateOf(false) }
+    Cards { Line(stringResource(R.string.report), icon = R.drawable.ic_warning, onClick = { asked = true }) }
+    if (asked) Complain { asked = false }
+}
+
+/** A complaint is a letter in the person's own mail app: this one sends nothing itself. */
+@Composable
+fun Complain(close: () -> Unit) {
+    val core = core
+    if (core.hidden) return
+    val context = LocalContext.current
+    val clipboard = LocalClipboard.current
+    val copied = stringResource(R.string.copied)
+    val address = remember { complaints() }
+    AlertDialog(
+        onDismissRequest = close,
+        confirmButton = {
+            Main(stringResource(R.string.report_write)) {
+                close()
+                try {
+                    context.startActivity(Intent(Intent.ACTION_SENDTO, "mailto:$address?subject=Pwnger".toUri()))
+                } catch (_: ActivityNotFoundException) {
+                    core.say(address)
+                }
+            }
+        },
+        dismissButton = {
+            Quiet(stringResource(R.string.copy)) {
+                close()
+                core.scope.launch {
+                    clipboard.setClipEntry(ClipData.newPlainText("", address).toClipEntry())
+                    core.say(copied)
+                }
+            }
+        },
+        title = { Text(stringResource(R.string.report)) },
+        text = { Text(stringResource(R.string.report_about) + "\n\n" + address, Modifier.verticalScroll(rememberScrollState())) },
+    )
 }
 
 /** The code that both sides compare, over the chat. */
@@ -232,7 +299,7 @@ fun Delete(talk: Talk, close: () -> Unit) {
 
 /** The lifetime of new messages in the conversation. */
 @Composable
-private fun Fading(id: Long, ours: Boolean) {
+private fun Fading(id: Long, ours: Boolean, @StringRes why: Int = R.string.fading_led) {
     val core = core
     val now by remember { core.watch(id) { it.timer(id) } }.collectAsStateWithLifecycle(0)
     @Composable
@@ -241,7 +308,7 @@ private fun Fading(id: Long, ours: Boolean) {
         // Another client could set a lifetime that is not in our list.
         val choices = remember(now) { (usualSpans() + now).distinct().sorted() }
         if (ours) Choose(stringResource(R.string.fading_after), choices.map { it to name(it) }, now, R.drawable.ic_timer) { seconds -> core.tell { it.setTimer(id, seconds) } }
-        else Line(name(now), stringResource(R.string.fading_led), R.drawable.ic_timer)
+        else Line(name(now), stringResource(why), R.drawable.ic_timer)
     }
     Note(stringResource(R.string.fading_about))
 }
@@ -333,6 +400,7 @@ private fun Crowd(talk: Talk.Crowd, contacts: List<Contact>) {
         else listOf(R.string.leave_group, R.string.leave_title, R.string.leave_about, R.string.leave)
         Drastic(label) { close -> Sure(stringResource(title), stringResource(about), stringResource(yes), close) { core.tell { if (g.standing == Standing.INVITED) it.declineGroup(g.id) else it.leaveGroup(g.id) } } }
     }
+    Complaint()
     Drastic(R.string.delete_group) { Delete(talk, it) }
 }
 
@@ -341,8 +409,10 @@ private fun Crowd(talk: Talk.Crowd, contacts: List<Contact>) {
 private fun MemberLine(g: Group, m: Member, leads: Boolean) {
     val core = core
     var asked by remember { mutableStateOf(false) }
+    var blocking by remember { mutableStateOf(false) }
     val state = when {
         m.me -> R.string.you
+        m.blocked -> R.string.person_blocked
         m.contact == null -> R.string.not_met
         m.verified -> R.string.verified
         else -> R.string.unverified
@@ -350,19 +420,26 @@ private fun MemberLine(g: Group, m: Member, leads: Boolean) {
     val about = stringResource(state) + if (m.leader) " · " + stringResource(R.string.leader) else ""
     Line(m.name, about) {
         val contact = m.contact
-        if (contact != null && !m.me) Tap(R.drawable.ic_send, stringResource(R.string.write_who, m.name)) {
-            val (page, veils) = core.pages.last() to core.veils
-            core.scope.launch {
-                core.ask { it.showContact(contact) } ?: return@launch
-                // Left meanwhile, and the contact may be hidden again.
-                if (core.veils == veils && core.pages.last() === page) core.visit(contact)
+        // Close together: with large letters little room is left for the name.
+        Row {
+            if (contact != null && !m.me) Tap(R.drawable.ic_send, stringResource(R.string.write_who, m.name)) {
+                val (page, veils) = core.pages.last() to core.veils
+                core.scope.launch {
+                    core.ask { it.showContact(contact) } ?: return@launch
+                    // Left meanwhile, and the contact may be hidden again.
+                    if (core.veils == veils && core.pages.last() === page) core.visit(contact)
+                }
             }
+            if (!m.me) Tap(if (m.blocked) R.drawable.ic_undo else R.drawable.ic_block, stringResource(if (m.blocked) R.string.unblock else R.string.block)) {
+                if (m.blocked) core.tell { it.blockMember(m.peer, false) } else blocking = true
+            }
+            if (leads && !m.me) Tap(R.drawable.ic_close, stringResource(R.string.remove_who, m.name)) { asked = true }
         }
-        if (leads && !m.me) Tap(R.drawable.ic_close, stringResource(R.string.remove_who, m.name)) { asked = true }
     }
     if (asked) Sure(stringResource(R.string.remove_who, m.name), stringResource(R.string.remove_about), stringResource(R.string.remove), { asked = false }) {
         core.tell { it.removeMember(g.id, m.peer) }
     }
+    if (blocking) Block({ blocking = false }) { it.blockMember(m.peer, true) }
 }
 
 @Composable
@@ -381,5 +458,6 @@ private fun Feed(talk: Talk.Feed) {
         Note(stringResource(R.string.channel_counts_about))
     } else Translated(c.id)
     Shelves(c.id)
+    if (!c.mine) Complaint()
     Drastic(R.string.delete_channel) { Delete(talk, it) }
 }

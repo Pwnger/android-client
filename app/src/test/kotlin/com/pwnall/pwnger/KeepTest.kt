@@ -3,14 +3,23 @@ package com.pwnall.pwnger
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithText
 import java.io.ByteArrayOutputStream
 import java.io.File
 import com.pwnall.pwnger.ui.Page
+import java.io.IOException
+import java.io.InputStream
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.robolectric.Shadows.shadowOf
 import uniffi.msgr.Content
 
 /** Attachments on the phone, verification at a meeting and the backup. */
@@ -163,6 +172,12 @@ class KeepTest : Stage() {
         tap("Резервная копия")
         shot("backup")
         val copy = File(app.cacheDir, "copy.bin")
+        // There are phones without a program that chooses a place for a file.
+        shadowOf(app).checkActivities(true)
+        tap("Сохранить копию")
+        see("нечем открыть")
+        gone("нечем открыть")
+        shadowOf(app).checkActivities(false)
         tap("Сохранить копию")
         answer(Uri.parse("content://nobody/none"))
         see("Файл не прочитался или не записался")
@@ -173,12 +188,12 @@ class KeepTest : Stage() {
         assertEquals("nothing is left on the way", 0, File(app.cacheDir, "copies").list()!!.size)
         assertFalse("письмо до копии" in String(copy.readBytes()))
 
-        fun over(file: File) {
+        fun over(file: Uri) {
             tap("Забыли пароль?")
             tap("Оставить старую базу")
             type("24 слова через пробел", words)
             tap("Есть файл резервной копии")
-            answer(served(file))
+            answer(file)
             see("Файл выбран")
             type("Пароль", "пароль на новом")
             type("Пароль ещё раз", "пароль на новом")
@@ -187,11 +202,28 @@ class KeepTest : Stage() {
         tap("Выйти")
         // Somebody's hand in the file: the copy does not open as a whole instead of "almost".
         val bad = File(app.cacheDir, "bad.bin").apply { writeBytes(copy.readBytes().also { it[it.size / 2] = (it[it.size / 2] + 1).toByte() }) }
-        over(bad)
-        shot("restore")
+        // A cloud that is silent for ever does not hold the entrance: whoever gives it up is at the door again.
+        val cloud = Uri.parse("content://cloud/copy")
+        val shut = CountDownLatch(1)
+        shadowOf(app.contentResolver).registerInputStream(cloud, object : InputStream() {
+            override fun read(): Int = shut.await().let { throw IOException() }
+            override fun close() = shut.countDown()
+        })
+        over(cloud)
         tap("Восстановить")
+        assertFalse(core.entering)
+        back()
+        see("С возвращением")
+        assertTrue(shut.await(10, TimeUnit.SECONDS))
+        until("nothing is left of it") { File(app.cacheDir, "copies").list()!!.isEmpty().takeIf { it } }
+        over(served(bad))
+        shot("restore")
+        // The key of the keyboard and the button at once: the second one must not tell of a success.
+        val go = screen.onNode(hasText("Восстановить") and hasClickAction()).fetchSemanticsNode().config[SemanticsActions.OnClick].action!!
+        screen.runOnUiThread { for (press in 1..2) assertTrue(go()) }
         until("refusal") { (core.session.value == null && !core.entering).takeIf { it } }
         see("копи")
+        screen.onNodeWithText("Переписка вернулась").assertDoesNotExist()
         // The words are enough without a file, so a wrong one can be taken back.
         tap("Убрать")
         gone("Файл выбран")

@@ -4,9 +4,11 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performFirstLinkClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextInputSelection
@@ -87,6 +89,8 @@ class WelcomeTest : Stage() {
         see("Слова записаны")
         see("Шаг 4 из 4")
         shot("welcome-5")
+        // Nobody has written them down yet, and no password is asked for.
+        screen.activityRule.scenario.recreate()
         tap("Слова записаны")
         see("Пока никого")
         val card = core.session.value!!.card()
@@ -136,6 +140,10 @@ class WelcomeTest : Stage() {
         // For its few seconds the hint covers the button.
         gone("Неверный пароль")
         type("Пароль", PASSWORD)
+        // The key of the keyboard does not do that.
+        screen.onNode(hasSetTextAction()).performImeAction()
+        screen.waitForIdle()
+        assertFalse(core.entering || core.session.value == null)
         tap("Удалить безвозвратно")
         see("Разговор без посредников")
         assertEquals(emptyList<String>(), left())

@@ -76,12 +76,16 @@ class Studio(private val app: Application, private val core: Core) {
     /** What was given along with a recording that has not gone after all: the chat takes it back. */
     val returned = mutableStateMapOf<Long, Along>()
 
-    /** The letter being answered in each chat: a look at another page must not lose it. */
-    val replies = mutableStateMapOf<Long, Letter>()
+    /** The letter being answered in each chat: a look at another page must not lose it. Only its number: it may disappear meanwhile. */
+    val replies = mutableStateMapOf<Long, Long>()
+
+    /** What is typed on the page of our profile, until it is left: the system must not keep it with the state of the screen. */
+    var name by mutableStateOf<String?>(null)
+    var about by mutableStateOf<String?>(null)
 
     /** What answers [to] goes now. Before that the person may still give it up, and the letter stays chosen. */
     fun answered(chat: Long, to: Long?) {
-        if (to != null && replies[chat]?.seq == to) replies.remove(chat)
+        if (to != null && replies[chat] == to) replies.remove(chat)
     }
 
     /** The chats whose recording goes for one viewing. The database keeps it too, see [look]. */
@@ -113,6 +117,7 @@ class Studio(private val app: Application, private val core: Core) {
     fun start(new: Take) {
         if (take != null) return
         take = new
+        new.begun = { look(new.chat) }
         new.job = core.scope.launch {
             val fine = guarded(new.session) { new.run() } == true
             val then = guarded(new.session) { settle(new, fine) } ?: After.Keep
@@ -146,7 +151,12 @@ class Studio(private val app: Application, private val core: Core) {
     private suspend fun look(s: Session, chat: Long) = reading.withLock {
         // By the app itself, so the chat may be hidden: with an old answer a new recording would replace the one that waits.
         val now = guarded(s) { withContext(Dispatchers.IO) { s.unsent(chat) } }
-        if (core.session.value !== s || now == null) return@withLock
+        if (core.session.value !== s) return@withLock
+        if (now == null) {
+            // Until it is known, a new recording would take the place of the one that may wait here.
+            drafts -= chat
+            return@withLock
+        }
         drafts[chat] = now
         if (!now.waiting) return@withLock
         // After a start only the database knows.
@@ -180,7 +190,7 @@ class Studio(private val app: Application, private val core: Core) {
             // With two cameras the person first decides where the second one goes.
             if (t.used) return After.Keep
             // Half of the frame is empty: there is nothing to choose, so it goes away at once. A story is compressed when it is published.
-            if (clip.tall && here) {
+            if (clip.tall && core.session.value === t.session) {
                 t.kept = true
                 press.withLock { finish(app, t.session, t.blob, clip, null, Inset(), false) {} }?.let { keep(it.blob, it.clip) }
             }
@@ -192,7 +202,7 @@ class Studio(private val app: Application, private val core: Core) {
 
     /** Sends the recording that waits in the chat: all of it or a part. */
     fun send(chat: Long, along: Along?, part: LongRange?, inset: Inset = Inset()) = make(chat, R.string.making, true, along) { s, making ->
-        val (to, once) = along?.reply?.seq to (along?.once == true)
+        val (to, once) = along?.reply to (along?.once == true)
         val now = withContext(Dispatchers.IO) { s.unsent(chat) }
         val blob = now.blob ?: return@make
         when (now.shape) {
@@ -258,10 +268,10 @@ class Studio(private val app: Application, private val core: Core) {
 
     /** A video as one story or as several, a minute each: all of them or none, or a second try would repeat the first ones. */
     fun story(from: Uri, clip: Clip) = make(OURS, R.string.making) { s, making ->
-        val parts = slices(clip.ms)
         val made = mutableListOf<Made>()
         // The core looks at it once more, but the person should not wait for minutes to hear that.
-        withContext(Dispatchers.IO) { (mostStories() - s.ownStories().size).let { if (it < parts.size) throw Crowded(it) } }
+        withContext(Dispatchers.IO) { (mostStories() - s.ownStories().size).let { if (it < stories(clip.ms)) throw Crowded(it) } }
+        val parts = slices(clip.ms)
         try {
             for ((i, part) in parts.withIndex()) {
                 // What was too much for one part is too much for the next.
@@ -366,6 +376,8 @@ class Studio(private val app: Application, private val core: Core) {
         once.clear()
         reviews.clear()
         picked.clear()
+        name = null
+        about = null
         return all
     }
 }
@@ -374,7 +386,7 @@ class Studio(private val app: Application, private val core: Core) {
 const val PACK = ".pwngerStick"
 
 /** A choice, not a file: the same one may be chosen twice. */
-class Picked(val file: Uri)
+class Picked(val file: Uri, val to: Long?)
 
 /** There is a recording that waits for a decision. */
 val Unsent.waiting get() = blob != null && shape != null

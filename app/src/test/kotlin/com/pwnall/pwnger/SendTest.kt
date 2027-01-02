@@ -254,7 +254,7 @@ class SendTest : Stage() {
         val chat = core.talks.value!!.single().id
         screen.runOnUiThread {
             core.go(Page.About(chat))
-            core.studio.picked[chat] = listOf("раз.mkv", "два.mkv").map { Picked(content(it, bytes, 200L shl 20)) }
+            core.studio.picked[chat] = listOf("раз.mkv", "два.mkv").map { Picked(content(it, bytes, 200L shl 20), null) }
         }
         back()
         for (name in listOf("раз.mkv", "два.mkv")) {
@@ -432,7 +432,7 @@ class SendTest : Stage() {
         see("Второе окно можно двигать")
         friend.sendText(me, null, "Покажи")
         val asked = until("question") { letters().find { it.content is Content.Text } }
-        core.studio.send(only.id, Along(asked, true), null)
+        core.studio.send(only.id, Along(asked.seq, true), null)
         see("Не отвечать")
         assertTrue(core.studio.returned.isEmpty())
         tap("Отменить запись")
@@ -453,6 +453,10 @@ class SendTest : Stage() {
         core.go(Page.Watch(only.id, video.seq, (video.content as Content.Video).blob, 640, 360))
         core.session.value!!.removeLetter(only.id, video.seq)
         until("viewer closed") { (core.pages.last() is Page.Chat).takeIf { it } }
+        // No chat has such a number, so it cannot be read: what was known of it counts no more.
+        core.studio.drafts[-1] = core.studio.drafts.getValue(only.id)
+        core.studio.look(-1)
+        until("what waits is not known") { (-1L !in core.studio.drafts).takeIf { it } }
     }
 
     @Test
@@ -509,8 +513,9 @@ class SendTest : Stage() {
         friend.hears(me) { (it.content as? Content.Photo)?.ready == true }
         // The second one cannot be opened, is no photo or has nothing in it: the first does not go alone either, or a new try would
         // send it twice.
-        for ((bad, type) in listOf(null to "image/png", ByteArray(0) to "image/png", ByteArray(0) to "text/plain", ByteArray(100) to "video/mp4")) {
-            share(Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, arrayListOf(content("закат.png", photo, type = "image/png"), content("нет", bad, type = type))))
+        for ((bad, type) in listOf(null to "image/png", ByteArray(0) to "image/png", ByteArray(0) to "text/plain", ByteArray(100) to "video/mp4", ByteArray(100) to "application/octet-stream")) {
+            val name = if (type == "application/octet-stream") "Кот.pwngerStick" else "нет"
+            share(Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, arrayListOf(content("закат.png", photo, type = "image/png"), content(name, bad, type = type))))
             see("Кому отправить")
             tap("Борис")
             tap("Отправить")
@@ -601,5 +606,11 @@ class SendTest : Stage() {
         until("no chat") { core.talks.value?.takeIf { it.isEmpty() } }
         assertEquals(listOf(Page.Home, Page.About(99), Page.Share), core.pages.toList())
         assertEquals("кафе\nпарк", core.shared?.text)
+        // A page that is somewhere below comes up: twice in the list, it would end the program.
+        core.go(Page.Open)
+        core.go(Page.Share)
+        core.go(Page.Open)
+        assertEquals(listOf(Page.Home, Page.About(99), Page.Share, Page.Open), core.pages.toList())
+        see("Открыть ссылку или код")
     }
 }

@@ -193,7 +193,7 @@
     <string name="no_camera">Câmera indisponível</string>
     <string name="no_code_there">Não há nenhum código compatível na imagem</string>
     <string name="no_mic">Microfone indisponível</string>
-    <string name="not_answered">Ainda sem resposta</string>
+    <string name="not_answered">Ainda não estão no grupo</string>
     <string name="nothing_to_paste">Não há nada na área de transferência que você possa colar aqui</string>
     <string name="notify">Notificar sobre novas mensagens</string>
     <string name="notify_about">O próprio Android e os apps com acesso às notificações podem ver os nomes e o texto que aparecem nelas.</string>
@@ -201,7 +201,7 @@
     <string name="not_member">Você não está mais no grupo</string>
     <string name="not_met">Estabelecendo contato</string>
     <string name="no_browser">Este celular não tem nenhum app para abrir links</string>
-    <string name="no_screen">Este celular não tem essa tela de configurações</string>
+    <string name="no_screen">Não há como abrir isso neste celular</string>
     <string name="locked_again">O app foi minimizado. Digite a senha</string>
     <string name="no_transport">Esta versão não é compatível com estas pontes: %s</string>
     <string name="off">Desativado</string>
@@ -695,4 +695,12 @@
     <string name="translated">Traduzida</string>
     <string name="show_original">Mostrar original</string>
     <string name="size_of">%1$s de %2$s</string>
+    <string name="block">Bloquear</string>
+    <string name="unblock">Desbloquear</string>
+    <string name="block_title">Bloquear essa pessoa?</string>
+    <string name="block_about">Você não verá mais nada que essa pessoa enviar, nem mesmo nos grupos que vocês têm em comum. Ela não será avisada do bloqueio.</string>
+    <string name="person_blocked">Você bloqueou essa pessoa</string>
+    <string name="report">Denunciar</string>
+    <string name="report_about">Seu app de e-mail será aberto com um e-mail endereçado a nós. O envio será feito sem passar pelo Tor e veremos seu endereço de e-mail. Não temos suas mensagens e não podemos apagá-las dos aparelhos de outras pessoas. Por isso, conte o que aconteceu e, se quiser, anexe uma imagem.</string>
+    <string name="report_write">Escrever e-mail</string>
 </resources>

@@ -193,7 +193,7 @@
     <string name="no_camera">摄像头不可用</string>
     <string name="no_code_there">图片中没有可用的二维码</string>
     <string name="no_mic">麦克风不可用</string>
-    <string name="not_answered">尚未回复</string>
+    <string name="not_answered">尚未加入群聊</string>
     <string name="nothing_to_paste">剪贴板中没有可粘贴的内容</string>
     <string name="notify">新消息通知</string>
     <string name="notify_about">Android 系统和有权访问通知的应用都能看到通知中的名字和文字内容。</string>
@@ -201,7 +201,7 @@
     <string name="not_member">你已不在此群聊中</string>
     <string name="not_met">尚未建立连接</string>
     <string name="no_browser">这部手机上没有能打开链接的应用</string>
-    <string name="no_screen">这部手机没有相应的设置页面</string>
+    <string name="no_screen">这部手机上没有可用的打开方式</string>
     <string name="locked_again">应用曾切换到后台。请输入密码</string>
     <string name="no_transport">此版本不支持以下网桥：%s</string>
     <string name="off">已关闭</string>
@@ -677,4 +677,12 @@
     <string name="translated">已翻译</string>
     <string name="show_original">显示原文</string>
     <string name="size_of">%1$s / %2$s</string>
+    <string name="block">屏蔽</string>
+    <string name="unblock">取消屏蔽</string>
+    <string name="block_title">屏蔽此人？</string>
+    <string name="block_about">你将看不到此人发来的任何内容，在你们共同的群聊中也一样。对方不会收到被屏蔽的通知。</string>
+    <string name="person_blocked">你已屏蔽此人</string>
+    <string name="report">举报</string>
+    <string name="report_about">你的邮件应用将打开，显示一封写给我们的邮件。这封邮件不会通过 Tor 发送，我们会看到你的电子邮箱地址。我们没有你的消息，也无法从他人的设备上删除这些消息。请写明发生了什么，也可以附上一张图片。</string>
+    <string name="report_write">写邮件</string>
 </resources>

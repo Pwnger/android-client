@@ -422,6 +422,7 @@ class Filmer(private val context: Context, session: Session, chat: Long, private
                 session.attach(chat, new, Shape.Circle(0))
                 blob = new
             }
+            begun()
             val to = Reel(session, blob, 2).also { reel = it }
             fun encoder(two: Boolean): MediaCodec {
                 val new = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)

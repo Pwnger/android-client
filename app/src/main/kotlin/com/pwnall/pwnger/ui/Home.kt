@@ -107,6 +107,7 @@ fun Resources.standing(talk: Talk): String = when (talk) {
         listOfNotNull(
             getString(R.string.online).takeIf { _ -> c.online },
             when {
+                c.blocked -> R.string.person_blocked
                 c.expired -> R.string.expired
                 !c.confirmed -> R.string.awaiting
                 // Marked by the lock beside the name.
@@ -372,7 +373,7 @@ private fun Actions(talk: Talk, close: () -> Unit) {
     if (deleting) return Delete(talk, close)
     if (core.hidden) return
     ModalBottomSheet(close) {
-        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
             Row(Modifier.padding(start = 12.dp, bottom = 16.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
                 Face(talk, 44.dp)
                 Named(talk, MaterialTheme.typography.titleLarge)

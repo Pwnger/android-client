@@ -4,6 +4,9 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.hardware.biometrics.BiometricPrompt
 import android.app.NotificationManager
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.lifecycle.Lifecycle
@@ -60,6 +63,7 @@ class GuardTest : Stage() {
         enable()
         finger()
         until("fingerprint on") { core.finger.on.takeIf { it } }
+        val own = core.finger
         tap("Сменить профиль")
         see("Новый профиль")
         shot("profiles")
@@ -71,6 +75,7 @@ class GuardTest : Stage() {
         finger()
         see("Борис")
         assertEquals(1, core.profile)
+        assertSame("whoever forgets it later forgets this one", own, core.finger)
         // The exchange nearby is on only here, and stays so while another profile is open.
         core.settings.bluetooth = true
         core.session.value!!.setOffline(true)
@@ -173,11 +178,33 @@ class GuardTest : Stage() {
         tap("Открыть отпечатком")
         finger()
         see("Пока никого")
+        assertFalse(core.byHand)
 
         // Closed without us: it is asked at once on return.
         screen.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
         core.lock()
         screen.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        finger()
+        see("Пока никого")
+
+        // A password is still being looked at, and it may be that of duress: not before that is over, and then by itself.
+        core.checks.value = 1
+        core.lock()
+        away()
+        see("С возвращением")
+        assertNull(ShadowBiometricPrompt.getCurrentPrompt())
+        screen.onNodeWithText("Открыть отпечатком").assertDoesNotExist()
+        core.checks.value = 0
+        finger()
+        see("Пока никого")
+        // Nor while the entrance itself opens the database, and a wrong password does not use the question up.
+        core.entering = true
+        core.lock()
+        away()
+        see("С возвращением")
+        assertNull(ShadowBiometricPrompt.getCurrentPrompt())
+        // The observers of Compose hear of a write outside a snapshot only some time later here.
+        Snapshot.withMutableSnapshot { core.entering = false }
         finger()
         see("Пока никого")
 
@@ -233,6 +260,24 @@ class GuardTest : Stage() {
         finger()
         gone("Ввести пароль")
         assertTrue(core.visible.value)
+        // The same for what covers the chats.
+        core.checks.value = 1
+        away()
+        see("Ввести пароль")
+        assertNull(ShadowBiometricPrompt.getCurrentPrompt())
+        core.checks.value = 0
+        finger()
+        gone("Ввести пароль")
+
+        // A password that was being typed does not wait for whoever lifts the curtain.
+        settings()
+        tap("Удалить аккаунт")
+        type("Пароль", PASSWORD)
+        away()
+        finger()
+        gone("Ввести пароль")
+        assertTrue(screen.onNode(hasSetTextAction()).fetchSemanticsNode().config[SemanticsProperties.EditableText].isEmpty())
+        core.visit()
 
         // The password opens the same, and the connection does not break.
         away()
@@ -397,6 +442,42 @@ class GuardTest : Stage() {
         meet("Глеб")
         core.settings.askAfter = 0
         away()
+        // Left and back again while the password is being looked at: it is asked for anew.
+        type("Пароль", "третий пароль")
+        tap("Открыть")
+        until("being looked at") { core.checks.value.takeIf { it == 1 } }
+        away()
+        until("looked at") { core.checks.value.takeIf { it == 0 } }
+        assertTrue(core.hidden)
+        fun untouched() {
+            val typed = screen.onAllNodes(hasSetTextAction()).fetchSemanticsNodes()
+            assertTrue(typed.isNotEmpty() && typed.all { it.config[SemanticsProperties.EditableText].isEmpty() })
+            assertTrue(screen.onAllNodes(hasText("Неверный пароль")).fetchSemanticsNodes().isEmpty())
+        }
+        untouched()
+        // And a mistake of whoever has left is not told to the next one.
+        type("Пароль", "не тот пароль")
+        tap("Открыть")
+        until("being looked at") { core.checks.value.takeIf { it == 1 } }
+        away()
+        until("looked at") { core.checks.value.takeIf { it == 0 } }
+        screen.waitForIdle()
+        untouched()
+        type("Пароль", "третий пароль")
+        tap("Открыть")
+        until("inside") { core.hidden.takeIf { !it } }
+        // What is said of the chats that go now, and has not been shown yet, is not for the next ones: also a changed password.
+        settings()
+        tap("Сменить пароль")
+        type("Старый пароль", "третий пароль")
+        type("Новый пароль", "третий пароль")
+        type("Новый пароль ещё раз", "третий пароль")
+        tap("Сменить")
+        until("being changed") { core.checks.value.takeIf { it == 1 } }
+        away()
+        until("changed") { core.checks.value.takeIf { it == 0 } }
+        assertTrue(core.hidden)
+        core.say("О прежней базе")
         // The page of the entrance in between would tell it from the ordinary password.
         val old = core.session.value
         val service = Robolectric.buildService(LinkService::class.java, Intent(app, LinkService::class.java)).create().startCommand(0, 1)
@@ -418,11 +499,21 @@ class GuardTest : Stage() {
         see("Пока никого")
         eye.cancel()
         assertFalse(bare)
+        screen.mainClock.advanceTimeBy(1_000)
+        for (past in listOf("О прежней базе", "Пароль изменён")) assertTrue(screen.onAllNodes(hasText(past)).fetchSemanticsNodes().isEmpty())
         // The notification of the service has not blinked either.
         assertFalse(shadowOf(service.get()).isStoppedBySelf)
         core.lock()
         until("the service stops") { shadowOf(service.get()).isStoppedBySelf.takeIf { it } }
         service.destroy()
+        // At the entrance nobody finds it either.
+        type("Пароль", "не тот пароль")
+        tap("Открыть")
+        until("being looked at") { core.entering.takeIf { it } }
+        away()
+        until("looked at") { core.entering.takeIf { !it } }
+        screen.waitForIdle()
+        untouched()
         type("Пароль", "пятый пароль")
         tap("Открыть")
         see("Пока никого")
@@ -462,8 +553,68 @@ class GuardTest : Stage() {
         core.scope.launch { core.uncover("седьмой пароль") }
         until("being looked at") { core.checks.value.takeIf { it == 1 } }
         core.lock()
+        until("the entrance") { screen.onAllNodes(hasText("С возвращением")).fetchSemanticsNodes().isNotEmpty().takeIf { it } }
+        // Meanwhile neither the button is there nor the question of the system.
+        val offered = screen.onAllNodes(hasText("Открыть отпечатком")).fetchSemanticsNodes().isNotEmpty()
+        assertFalse(offered && core.checks.value > 0)
         until("looked at") { core.checks.value.takeIf { it == 0 } }
         until("fingerprint off") { core.finger.on.takeIf { !it } }
         see("С возвращением")
+
+        // On a page too whoever logs out meanwhile stays out.
+        type("Пароль", "седьмой пароль")
+        tap("Открыть")
+        see("Пока никого")
+        settings()
+        tap("Пароль под принуждением")
+        set("седьмой пароль", "восьмой пароль")
+        see("Пароль под принуждением задан")
+        val login = core.scope.launch { core.ask("восьмой пароль") { s, now -> s.checkPassword(now) } }
+        until("being opened") { core.renewing.value.takeIf { it && core.session.value == null } }
+        core.lock()
+        until("it is over") { login.isCompleted.takeIf { it } }
+        assertNull(core.session.value)
+        see("С возвращением")
+
+        // Logged out before it is set: the entrance does not tell whoever stands there that there is one.
+        type("Пароль", "восьмой пароль")
+        tap("Открыть")
+        see("Пока никого")
+        settings()
+        tap("Пароль под принуждением")
+        set("восьмой пароль", "девятый пароль")
+        until("being set") { core.checks.value.takeIf { it == 1 } }
+        core.lock()
+        until("set") { core.checks.value.takeIf { it == 0 } }
+        see("С возвращением")
+        screen.mainClock.advanceTimeBy(1_000)
+        assertTrue(screen.onAllNodes(hasText("Пароль под принуждением задан")).fetchSemanticsNodes().isEmpty())
+
+        // Left and back again while this one is being looked at: it is asked for anew, as with the ordinary one.
+        type("Пароль", "восьмой пароль")
+        tap("Открыть")
+        see("Пока никого")
+        core.settings.askAfter = 0
+        away()
+        val former = core.session.value
+        type("Пароль", "девятый пароль")
+        tap("Открыть")
+        until("being looked at") { core.checks.value.takeIf { it == 1 } }
+        away()
+        until("the new one") { core.session.value?.takeIf { it !== former && !core.renewing.value } }
+        assertTrue(core.hidden)
+        type("Пароль", "девятый пароль")
+        tap("Открыть")
+        until("open") { core.hidden.takeIf { !it } }
+        see("Пока никого")
+
+        // The same at the entrance.
+        core.lock()
+        type("Пароль", "девятый пароль")
+        tap("Открыть")
+        until("being opened") { core.entering.takeIf { it } }
+        away()
+        until("the database") { core.session.value }
+        assertTrue(core.hidden)
     }
 }

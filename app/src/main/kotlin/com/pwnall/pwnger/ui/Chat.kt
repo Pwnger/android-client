@@ -215,7 +215,7 @@ fun rows(letters: List<Letter>, zone: ZoneId = ZoneId.systemDefault()): List<Ite
 /** One can write here. */
 val Talk.ready
     get() = when (this) {
-        is Talk.Person -> contact.confirmed
+        is Talk.Person -> contact.confirmed && !contact.blocked
         is Talk.Crowd -> group.standing == Standing.MEMBER && !group.unsure
         is Talk.Feed -> channel.mine
     }
@@ -247,7 +247,7 @@ private class Desk(at: Long?, val chat: Long, private val studio: Studio, val wh
         set(value) = studio.once.set(chat, value)
 
     /** Gives the quoted letter to what is being sent and forgets it. */
-    fun answer() = reply?.seq.also { reply = null }
+    fun answer() = reply.also { reply = null }
 
     /** The same for a recording. The mark goes with it, but is not forgotten until it has gone: it may yet have to stay. */
     fun along() = Along(reply, once).also { reply = null }
@@ -321,6 +321,12 @@ fun ChatPage(id: Long, at: Long?) {
         if (heard == null) return@LaunchedEffect
         // It must not sound on by itself.
         core.here(id, heard).first { !it }
+        player.stop()
+        cinema.stop()
+    }
+    // A recording that has not gone yet is no letter, and it must not sound on either once the chat is hidden.
+    LaunchedEffect(Unit) {
+        core.talks.first { all -> all != null && all.none { it.id == id } }
         player.stop()
         cinema.stop()
     }
@@ -466,7 +472,9 @@ private fun Letters(talk: Talk, player: Player, cinema: Cinema, desk: Desk, cove
     val letters by remember(limit) { core.letters(talk.id, limit) }.collectAsStateWithLifecycle(null)
     val present by core.visible.collectAsStateWithLifecycle()
     // A circle being shot or looked through lies over the letters, and so may the curtain with the notifications.
-    val visible = present && !covered && LocalWindowInfo.current.isWindowFocused
+    // Nor is it seen from the page above it, when that one only begins to go back under a finger.
+    val foremost = (core.pages.last() as? Page.Chat)?.id == talk.id
+    val visible = present && !covered && foremost && LocalWindowInfo.current.isWindowFocused
     val shown = letters ?: return
     SideEffect { desk.letters = shown }
     val rows = remember(shown) { rows(shown) }
@@ -540,7 +548,7 @@ private fun Letters(talk: Talk, player: Player, cinema: Cinema, desk: Desk, cove
     // The quoted letter has been deleted or has disappeared: its text must not stay above the field.
     LaunchedEffect(desk.reply) {
         val quoted = desk.reply ?: return@LaunchedEffect
-        core.here(talk.id, quoted.seq).first { !it }
+        core.here(talk.id, quoted).first { !it }
         desk.reply = null
         // Off the screen it may only have been hidden again.
         if (core.visible.value) core.say(lost)
@@ -641,8 +649,9 @@ internal fun List<Long>.place(seq: Long, near: Boolean): Int {
 
 /** Whether a list with row [first] at its lower edge goes down. [end] was the newest letter when it stood there, -1 in an empty chat. */
 internal fun List<Item>.follows(end: Long, first: Int): Boolean {
-    // Only a new one of our own: the letters after it may have disappeared, and then it is the last one again.
-    if (end < 0 || any { it.letter.outgoing && it.letter.seq > end }) return true
+    // Only a new one of our own: the letters after it may have disappeared, and then it is the last one again. Whoever pins an
+    // old letter goes on looking at it.
+    if (end < 0 || any { it.letter.outgoing && it.letter.seq > end && it.letter.content !is Content.Pinned }) return true
     // Not found: so much has come meanwhile that it is not among the rows, and its place is not known.
     return first <= map { it.letter.seq }.place(end, true).coerceAtLeast(0) + 2
 }
@@ -710,13 +719,17 @@ private fun Bubble(row: Item, talk: Talk, player: Player, cinema: Cinema, desk: 
     val pick = { picking = true }
     val reacts = if (talk is Talk.Feed) m.open else talk.ready
     // In a channel there is no one to reply to.
-    val reply = { desk.reply = m.copy(from = null) }.takeIf { talk !is Talk.Feed && talk.ready }
+    val reply = { desk.reply = m.seq }.takeIf { talk !is Talk.Feed && talk.ready }
     val label = stringResource(if (reacts) R.string.react else R.string.actions)
     var deleting by remember { mutableStateOf(false) }
+    var complaining by remember { mutableStateOf(false) }
+    // Nobody complains of themselves.
+    val report = { complaining = true }.takeIf { !m.outgoing && (talk as? Talk.Feed)?.channel?.mine != true }
     val held = Modifier.pointerInput(Unit) { detectTapGestures(onLongPress = { pick() }) }.semantics { onLongClick(label) { pick(); true } }
     val right = m.outgoing != (LocalLayoutDirection.current == LayoutDirection.Rtl)
     Column(Modifier.fillMaxWidth().swiped(reply).padding(top = if (row.first) GAP else NEAR), horizontalAlignment = if (m.outgoing) Alignment.End else Alignment.Start) {
-        if (picking) Palette(m, talk.id, reacts, talk.ready, reply, save, desk, { deleting = true }) { picking = false }
+        if (picking) Palette(m, talk.id, reacts, talk.ready, reply, save, desk, { deleting = true }, report) { picking = false }
+        if (complaining) Complain { complaining = false }
         if (deleting) Erase(m, talk.id) { deleting = false }
         Surface(
             Modifier.widthIn(max = 320.dp).semantics(mergeDescendants = true) { contentDescription = author }.then(held).graphicsLayer {
@@ -862,7 +875,7 @@ private fun Rolling(count: Int, style: TextStyle, color: Color = Color.Unspecifi
 
 /** Choosing a reaction above a message: the emoji pop out one after another. */
 @Composable
-private fun Palette(m: Letter, chat: Long, reacts: Boolean, pins: Boolean, reply: (() -> Unit)?, save: (Content) -> Unit, desk: Desk, erase: () -> Unit, close: () -> Unit) {
+private fun Palette(m: Letter, chat: Long, reacts: Boolean, pins: Boolean, reply: (() -> Unit)?, save: (Content) -> Unit, desk: Desk, erase: () -> Unit, report: (() -> Unit)?, close: () -> Unit) {
     val core = core
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboard.current
@@ -919,6 +932,7 @@ private fun Palette(m: Letter, chat: Long, reacts: Boolean, pins: Boolean, reply
                         close()
                     }
                 }
+                if (report != null) Tap(R.drawable.ic_warning, stringResource(R.string.report)) { report(); close() }
                 Tap(R.drawable.ic_delete, stringResource(R.string.delete_here)) { erase(); close() }
             }
         }
@@ -1188,11 +1202,11 @@ private fun Bottom(talk: Talk, player: Player, cinema: Cinema, desk: Desk, take:
     fun send() {
         val now = text.words
         // The field is cleared only when the message is in the database.
-        val to = desk.reply?.seq
+        val to = desk.reply
         sending.run {
             if (!core.send(talk.id, to, now)) return@run
-            if (desk.reply?.seq == to) desk.reply = null
-            if (text.words == now) text.clearText()
+            if (desk.reply == to) desk.reply = null
+            text.sent(now)
         }
     }
     val mark: @Composable () -> Unit = { if (talk !is Talk.Feed) OnceMark(desk.once, R.string.once_voice_about) { desk.once = it; studio.look(talk.id) } }
@@ -1223,21 +1237,22 @@ private fun Bottom(talk: Talk, player: Player, cinema: Cinema, desk: Desk, take:
     // Where nobody can write now, there is nothing to choose for.
     LaunchedEffect(mode) { if (mode != Mode.Write) desk.shut() }
     fun stick(at: StickerPlace, instead: String?) = sending.run {
-        val (to, now) = desk.reply?.seq to text.words
+        val (to, now) = desk.reply to text.words
         // Something else has been typed since it was offered, or it is the second tap of a double one and the emoji has gone.
         if (instead != null && now.text != instead) return@run
         if (!core.stick(talk.id, to, at, now.takeIf { instead != null })) return@run
-        if (desk.reply?.seq == to) desk.reply = null
+        if (desk.reply == to) desk.reply = null
         // It goes instead of the emoji that has brought it up.
-        if (instead != null && text.words == now) text.clearText()
+        if (instead != null) text.sent(now)
     }
     Surface(color = MaterialTheme.colorScheme.background) { Column {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+        // The keyboard takes its room first: on a phone on its side the rest has to do with what is left.
+        Column(Modifier.weight(1f, false).padding(horizontal = 12.dp, vertical = 8.dp)) {
             // Many of them must not push the field off the screen.
-            Column(Modifier.heightIn(max = 168.dp).verticalScroll(rememberScrollState())) {
+            Column(Modifier.weight(1f, false).heightIn(max = 168.dp).verticalScroll(rememberScrollState())) {
                 for (making in studio.makings) if (making.chat == talk.id) key(making) { Preparing(making) }
             }
-            Replying(talk, desk)
+            if (talk.ready) Replying(talk, desk)
             val fits by produceState("" to emptyList<StickerFit>(), ready, core.sets) {
                 // No emoji is longer: there is nothing to ask about.
                 snapshotFlow { text.string.takeIf { ready && it.length <= 40 }.orEmpty() }.collectLatest { now -> value = now to (if (now.isBlank()) emptyList() else core.ask { it.matchingStickers(now) }.orEmpty()) }
@@ -1278,18 +1293,17 @@ private fun Bottom(talk: Talk, player: Player, cinema: Cinema, desk: Desk, take:
 @Composable
 private fun Replying(talk: Talk, desk: Desk) {
     val now = desk.reply
-    // While the bar goes away, it keeps the old message.
-    var last by remember { mutableStateOf(now) }
-    if (now != null) last = now
+    // As it is in the chat now: it may be out of its time since it was chosen. While the bar goes away, it keeps the old message.
+    val found = desk.letters.find { it.seq == now }
+    var last by remember { mutableStateOf<Letter?>(null) }
+    if (now != null) last = found
     Appear(now != null) {
-        last?.let { m ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Glyph(R.drawable.ic_reply, Modifier.padding(horizontal = 8.dp), tint = MaterialTheme.colorScheme.primary)
-                // Too far above to be here, a letter of a group is quoted without its author: the group is not the one.
-                val from = desk.letters.find { it.seq == m.seq }?.from ?: "".takeIf { talk is Talk.Crowd }
-                Box(Modifier.weight(1f)) { Quoted(author(m.outgoing, from, talk), LocalResources.current.gist(m.content)) }
-                Tap(R.drawable.ic_close, stringResource(R.string.no_reply)) { desk.reply = null }
-            }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Glyph(R.drawable.ic_reply, Modifier.padding(horizontal = 8.dp), tint = MaterialTheme.colorScheme.primary)
+            // Nobody has read the letters yet, or it is too far above to be among them.
+            val m = last
+            Box(Modifier.weight(1f)) { Quoted(if (m == null) "" else author(m.outgoing, m.from, talk), if (m == null) "…" else LocalResources.current.gist(m.content)) }
+            Tap(R.drawable.ic_close, stringResource(R.string.no_reply)) { desk.reply = null }
         }
     }
 }
@@ -1368,12 +1382,14 @@ private fun Silence(talk: Talk) {
     val text = when {
         talk is Talk.Feed && talk.channel.broken -> stringResource(R.string.broken_about)
         talk is Talk.Feed -> stringResource(R.string.read_only)
+        talk is Talk.Person && talk.contact.blocked -> stringResource(R.string.person_blocked)
         else -> LocalResources.current.standing(talk)
     }
     val core = core
     Surface(Modifier.fillMaxWidth(), MaterialTheme.shapes.large, MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium)
+            if (talk is Talk.Person && talk.contact.blocked) Quiet(stringResource(R.string.unblock)) { core.tell { it.block(talk.id, false) } }
             if (talk is Talk.Crowd && talk.group.unsure) Quiet(stringResource(R.string.members_title)) { core.go(Page.About(talk.id)) }
         }
     }

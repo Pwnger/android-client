@@ -53,6 +53,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -312,7 +313,8 @@ private fun BoxScope.Tales(page: Page.Tale, talk: Talk.Person, tales: List<Story
             Tap(R.drawable.ic_close, stringResource(R.string.close)) { core.leave(page) }
         }
     }
-    Replies(page.contact, tale, text, Modifier.align(Alignment.BottomCenter))
+    // A reaction pressed while one story gives way to the next must not go to the next.
+    key(tale.key) { Replies(page.contact, tale, text, Modifier.align(Alignment.BottomCenter)) }
 }
 
 /** The answers go to the chat with the author. */
@@ -325,7 +327,7 @@ private fun Replies(contact: Long, tale: Story, text: TextFieldState, modifier: 
     val usual = remember { usualReactions().take(6) }
     fun answer(words: Words, smile: Boolean) = work.run {
         core.ask { it.answerStory(contact, tale.id, words, smile) } ?: return@run
-        if (!smile && text.words == words) text.clearText()
+        if (!smile) text.sent(words)
         focus.clearFocus()
         core.say(sent)
     }

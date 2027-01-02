@@ -89,6 +89,7 @@ import com.pwnall.pwnger.openPhoto
 import java.io.IOException
 import java.util.concurrent.Executors
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
@@ -123,12 +124,15 @@ fun codePicker(found: (String, Boolean) -> Unit): () -> Unit {
     val context = LocalContext.current
     val words = LocalResources.current
     val scope = rememberCoroutineScope()
+    // A picture from a slow cloud must not take the place of what was chosen after it.
+    var reading by remember { mutableStateOf<Job?>(null) }
     return chooser(ScanActivity::class.java) { file ->
+        reading?.cancel()
         core.scanned?.let {
             core.scanned = null
             return@chooser found(it, true)
         }
-        scope.launch {
+        reading = scope.launch {
             val code = withContext(Dispatchers.IO) {
                 try {
                     file?.let { findQr(context.contentResolver, it) }

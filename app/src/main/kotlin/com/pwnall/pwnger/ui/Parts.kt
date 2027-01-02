@@ -63,6 +63,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
@@ -106,6 +107,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -497,10 +499,14 @@ internal fun TextFieldValue.within(most: Int, old: TextFieldValue): TextFieldVal
     return TextFieldValue(head + String(now, from, tail), TextRange(head.length))
 }
 
-/** Password field: the keyboard does not remember it, and the system does not save it with the screen. */
+/**
+ * Password field: the keyboard does not remember it, and the system does not save it with the screen. While [busy] it takes
+ * nothing: what is typed after the press would be lost with the page. It is not switched off, or the keyboard would go.
+ */
 @Composable
-fun Secret(text: TextFieldState, label: String, modifier: Modifier = Modifier, done: (() -> Unit)? = null) {
+fun Secret(text: TextFieldState, label: String, modifier: Modifier = Modifier, busy: Boolean = false, done: (() -> Unit)? = null) {
     var shown by remember { mutableStateOf(false) }
+    val still by rememberUpdatedState(busy)
     Unfilled()
     // Compose hides the password only on the screen and hands it to every accessibility service as it is.
     val dots = Modifier.semantics {
@@ -511,6 +517,7 @@ fun Secret(text: TextFieldState, label: String, modifier: Modifier = Modifier, d
     OutlinedSecureTextField(
         text, modifier.then(dots).fillMaxWidth(),
         label = { Text(label) },
+        inputTransformation = remember { InputTransformation { if (still) revertAllChanges() } },
         shape = MaterialTheme.shapes.large,
         textObfuscationMode = if (shown) TextObfuscationMode.Visible else TextObfuscationMode.RevealLastTyped,
         keyboardOptions = KeyboardOptions(
@@ -524,9 +531,14 @@ fun Secret(text: TextFieldState, label: String, modifier: Modifier = Modifier, d
     )
 }
 
-/** A password that is not saved: `rememberTextFieldState` would hand it to the system. */
+/** A password that is not saved: `rememberTextFieldState` would hand it to the system. Nor is it kept for whoever lifts the curtain. */
 @Composable
-fun secret() = remember { TextFieldState() }
+fun secret(): TextFieldState {
+    val text = remember { TextFieldState() }
+    val covered = core.hidden
+    LaunchedEffect(covered) { if (covered) text.clearText() }
+    return text
+}
 
 val TextFieldState.string get() = text.toString()
 
@@ -621,11 +633,15 @@ class Work(private val scope: CoroutineScope) {
  * It is over before the answer is handled: that may open the next question, and it is an errand of its own.
  */
 @Composable
-fun <I, O> rememberErrand(contract: ActivityResultContract<I, O>, then: (O) -> Unit): Errand<I> {
+fun <I, O> rememberErrand(
+    contract: ActivityResultContract<I, O>,
+    // Such a question lies over our window and does not hide it: whoever leaves from under it, leaves.
+    over: Boolean = contract is ActivityResultContracts.RequestPermission || contract is ActivityResultContracts.RequestMultiplePermissions,
+    then: (O) -> Unit,
+): Errand<I> {
     val core = core
     val context = LocalContext.current
-    // Such a question lies over our window and does not hide it: whoever leaves from under it, leaves.
-    val over = contract is ActivityResultContracts.RequestPermission || contract is ActivityResultContracts.RequestMultiplePermissions
+    val none by rememberUpdatedState(stringResource(R.string.no_screen))
     val launcher = rememberLauncherForActivityResult(contract) {
         core.home()
         then(it)
@@ -634,7 +650,15 @@ fun <I, O> rememberErrand(contract: ActivityResultContract<I, O>, then: (O) -> U
         Errand { input ->
             // Our own camera is not another app: leaving from there is leaving.
             if (!over && (input as? Intent)?.component?.packageName != context.packageName) core.errand()
-            launcher.launch(input)
+            try {
+                launcher.launch(input)
+            } catch (e: RuntimeException) {
+                // Nobody has gone anywhere: the next absence is a real one.
+                core.home()
+                // A phone without a program that chooses files, for one.
+                if (e !is ActivityNotFoundException) throw e
+                core.say(none)
+            }
         }
     }
 }
@@ -740,16 +764,14 @@ fun saver(): (Content) -> Unit {
     val place = rememberErrand(Place) { uri ->
         // Taken now: another attachment may be chosen while this one is being written.
         val (from, voice) = blob to sound
-        if (uri != null) core.tell {
-            core.say(
-                words.getString(
-                    try {
-                        writeFile(context.contentResolver, uri) { to -> if (voice) to.write(wav(it.voice(from))) else it.give(from, to) }
-                        R.string.saved_open
-                    } catch (e: IOException) {
-                        failure(e)
-                    },
-                ),
+        if (uri != null) core.answer {
+            words.getString(
+                try {
+                    writeFile(context.contentResolver, uri) { to -> if (voice) to.write(wav(it.voice(from))) else it.give(from, to) }
+                    R.string.saved_open
+                } catch (e: IOException) {
+                    failure(e)
+                },
             )
         }
     }

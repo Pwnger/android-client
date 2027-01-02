@@ -81,6 +81,7 @@ import com.pwnall.pwnger.writeFile
 import java.io.IOException
 import java.text.DateFormat
 import java.time.LocalDate
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import uniffi.msgr.Link
@@ -209,12 +210,12 @@ fun NearbyPage() {
     val words = LocalResources.current
     val status by core.status.collectAsStateWithLifecycle()
     val refused = stringResource(R.string.nearby_refused)
-    val panel = rememberErrand(ActivityResultContracts.StartActivityForResult()) {}
+    val panel = rememberErrand(ActivityResultContracts.StartActivityForResult(), over = true) {}
     val wifi = {
         val works = context.wifiOn
         if (!works) quietly { panel.launch(Intent(Settings.Panel.ACTION_WIFI)) }
     }
-    val bluetooth = rememberErrand(ActivityResultContracts.StartActivityForResult()) { wifi() }
+    val bluetooth = rememberErrand(ActivityResultContracts.StartActivityForResult(), over = true) { wifi() }
     val on = status?.offline == true
     fun turn(change: AppSettings.() -> Unit) {
         val own = core.settings
@@ -260,18 +261,18 @@ fun NearbyPage() {
         begin()
     }
     val save = rememberErrand(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
-        if (uri != null) core.tell {
+        if (uri != null) core.answer {
             val bundle = it.exportLetters()
             try {
                 writeFile(context.contentResolver, uri) { to -> to.write(bundle) }
-                core.say(words.getString(R.string.bundle_saved))
+                words.getString(R.string.bundle_saved)
             } catch (e: IOException) {
-                core.say(words.getString(failure(e)))
+                words.getString(failure(e))
             }
         }
     }
     val open = rememberErrand(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) core.tell {
+        if (uri != null) core.answer {
             try {
                 // Through a file: a full bundle is too much for the memory the app is given.
                 val near = core.copyPlace()
@@ -281,9 +282,9 @@ fun NearbyPage() {
                 } finally {
                     near.delete()
                 }
-                core.say(words.getString(R.string.bundle_opened, got.own, got.carried))
+                words.getString(R.string.bundle_opened, got.own, got.carried)
             } catch (_: IOException) {
-                core.say(words.getString(R.string.file_failed))
+                words.getString(R.string.file_failed)
             }
         }
     }
@@ -447,10 +448,13 @@ private fun ByFinger(duress: Boolean) {
             }
         } ?: return@run
         if (wrong.isNotEmpty()) return@run
-        val trouble = finger.keep(screen, typed)
-        if (trouble != null) core.say(words.getString(trouble))
-        // A fingerprint is turned on for the sake of the question at the entrance.
-        else if (core.settings.askAfter == AppSettings.NEVER) core.settings.askAfter = 0
+        val settings = core.settings
+        try {
+            finger.keep(screen, typed) { core.visible.value && !core.hidden }?.let { core.say(words.getString(it)) }
+        } finally {
+            // A fingerprint is turned on for the sake of the question at the entrance. Also if the page goes while it is written.
+            if (finger.on && settings.askAfter == AppSettings.NEVER) settings.askAfter = 0
+        }
         asked = false
     }
     Private()
@@ -491,11 +495,11 @@ fun BackupPage() {
                     } finally {
                         near.delete()
                     }
-                    core.say(words.getString(R.string.backup_saved))
+                    words.getString(R.string.backup_saved)
                 } catch (e: IOException) {
-                    core.say(words.getString(failure(e)))
+                    words.getString(failure(e))
                 }
-            }
+            }?.let(core::say)
         }
     }
     Sheet(stringResource(R.string.backup), stringResource(R.string.backup_about)) {
@@ -535,7 +539,9 @@ fun WordsPage() {
     val work = rememberWork()
     val password = secret()
     var words by remember { mutableStateOf(core.fresh) }
-    DisposableEffect(Unit) { onDispose { core.fresh = null } }
+    val screen = LocalActivity.current
+    // The same page comes back at once when the system makes the window anew, for another language for instance.
+    DisposableEffect(Unit) { onDispose { if (screen?.isChangingConfigurations != true) core.fresh = null } }
     fun show() = work.run { words = core.ask(password.string) { s, now -> s.words(now) } }
     val first = remember { words != null }
     Sheet(stringResource(R.string.words_title), stringResource(R.string.words_about), if (first) { { Steps(4f) } } else null) {
@@ -594,6 +600,8 @@ fun PasswordPage() {
     val again = secret()
     val screen = LocalActivity.current
     var busy by remember { mutableStateOf(false) }
+    // Opened anew meanwhile, the page is another one, with something else typed in it.
+    val visit = rememberCoroutineScope()
     fun change() {
         // The keyboard can ask for it twice.
         if (busy) return
@@ -603,26 +611,34 @@ fun PasswordPage() {
         // The page may be left before the answer comes, and the person still has to know which password is right now.
         core.scope.launch {
             // It takes a while, and another profile with a finger of its own may be open by then.
-            val finger = core.finger
+            val (finger, whose) = core.finger to core.profile
+            val login = core.logins
             val was = finger.on
-            val done = core.ask(known) { s, now ->
+            var changed = false
+            core.ask(known) { s, now ->
                 s.changePassword(now, fresh)
+                changed = true
                 // The old password lies under the finger.
                 finger.forget()
             }
-            if (done == null) return@launch run { busy = false }
-            fun here() = core.pages.last() == Page.Password && core.visible.value && !core.hidden
+            // Logged out meanwhile, they hear of it at the entrance, but not in another profile.
+            if (!changed || core.profile != whose) return@launch run { busy = false }
+            fun here() = visit.isActive && core.pages.last() == Page.Password && core.visible.value && !core.hidden
             // In one notice: the next one would take the place of the first.
-            val trouble = if (!was) null else if (screen != null && here()) finger.keep(screen, fresh) else R.string.finger_off
+            val trouble = if (!was) null else if (screen != null && here()) finger.keep(screen, fresh, ::here) else R.string.finger_off
             busy = false
-            core.say(listOfNotNull(R.string.password_changed, trouble).joinToString("\n") { words.getString(it) })
-            if (here()) core.back()
+            // Out of sight too: what was typed would wait there for whoever comes back.
+            if (visit.isActive && core.pages.last() == Page.Password) core.back()
+            // Out of sight nobody would see it, and a logout takes away what waits to be told.
+            core.visible.first { it }
+            // All of it takes a while, and the duress password opens, or is just opening, something else in this profile.
+            if (core.profile == whose && !core.renewing.value && core.logins == login) core.say(listOfNotNull(R.string.password_changed, trouble).joinToString("\n") { words.getString(it) })
         }
     }
     Sheet(stringResource(R.string.change_password)) {
-        Secret(old, stringResource(R.string.old_password))
-        Secret(new, stringResource(R.string.new_password))
-        Secret(again, stringResource(R.string.new_password_again), done = ::change)
+        Secret(old, stringResource(R.string.old_password), busy = busy)
+        Secret(new, stringResource(R.string.new_password), busy = busy)
+        Secret(again, stringResource(R.string.new_password_again), busy = busy, done = ::change)
         Main(stringResource(R.string.change), Modifier.fillMaxWidth(), busy = busy, onClick = ::change)
     }
 }
@@ -642,12 +658,16 @@ fun DuressPage() {
     // Opened anew meanwhile, the page is another one, with something else typed in it.
     val visit = rememberCoroutineScope()
     fun set(password: String?) = work.run {
-        val finger = core.finger
+        val (finger, mine) = core.finger to core.session.value
+        var changed = false
         core.ask(real.string) { s, now ->
             s.setDuress(now, password)
+            changed = true
             // A finger would open the real messages, and forcing someone to touch is easier than to tell the password.
             if (password != null) finger.forget()
-        } ?: return@run
+        }
+        // Whoever asks for this password must not learn at the entrance that there is one.
+        if (!changed || core.session.value !== mine) return@run
         core.forced++
         core.say(words.getString(if (password == null) R.string.duress_removed else R.string.duress_set))
         if (visit.isActive && core.pages.last() == Page.Duress) core.back()
@@ -659,9 +679,9 @@ fun DuressPage() {
     Sheet(stringResource(R.string.duress), stringResource(R.string.duress_about)) {
         Warning(stringResource(R.string.duress_warning))
         if (core.finger.on) Note(stringResource(R.string.duress_finger))
-        Secret(real, stringResource(R.string.real_password))
-        Secret(new, stringResource(R.string.duress))
-        Secret(again, stringResource(R.string.duress_again), done = ::save)
+        Secret(real, stringResource(R.string.real_password), busy = work.busy)
+        Secret(new, stringResource(R.string.duress), busy = work.busy)
+        Secret(again, stringResource(R.string.duress_again), busy = work.busy, done = ::save)
         Main(stringResource(R.string.save), Modifier.fillMaxWidth(), real.text.isNotEmpty() && new.text.isNotEmpty(), work.busy, ::save)
         if (on) Quiet(stringResource(R.string.duress_remove)) { if (real.text.isEmpty()) core.say(words.getString(R.string.real_password_needed)) else set(null) }
     }
@@ -680,7 +700,8 @@ fun FarewellPage() {
     }
     Sheet(stringResource(R.string.farewell), stringResource(R.string.farewell_about)) {
         Warning(stringResource(R.string.farewell_warning))
-        Secret(real, stringResource(R.string.password), done = ::erase)
+        // Not by the keyboard: this is done by its own button only.
+        Secret(real, stringResource(R.string.password))
         Main(stringResource(R.string.delete_for_good), Modifier.fillMaxWidth(), real.text.isNotEmpty(), work.busy, ::erase)
     }
 }
